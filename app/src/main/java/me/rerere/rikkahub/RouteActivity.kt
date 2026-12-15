@@ -568,6 +568,14 @@ class RouteActivity : ComponentActivity() {
                                 SettingMediaProviderDetailPage(id = Uuid.parse(key.providerId))
                             }
 
+                            entry<Screen.SettingIntegrations> {
+                                me.rerere.rikkahub.ui.pages.setting.IntegrationsPage()
+                            }
+
+                            entry<Screen.SettingHermesGateway> {
+                                me.rerere.rikkahub.ui.pages.setting.HermesGatewayPage()
+                            }
+
                             entry<Screen.SettingMcp> {
                                 SettingMcpPage()
                             }
@@ -834,6 +842,12 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data class SettingMediaProviderDetail(val providerId: String) : Screen
+
+    @Serializable
+    data object SettingIntegrations : Screen
+
+    @Serializable
+    data object SettingHermesGateway : Screen
 
     @Serializable
     data object SettingMcp : Screen

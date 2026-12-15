@@ -23,6 +23,24 @@ data class PresetTheme(
 
 val PresetThemes by lazy {
     listOf(
+        BlackThemePreset.copy(
+            id = "chatllm",
+            name = { androidx.compose.material3.Text("ChatLLM") },
+            standardDark = BlackThemePreset.standardDark.copy(
+                background = androidx.compose.ui.graphics.Color.Black,
+                surface = androidx.compose.ui.graphics.Color.Black,
+                onSurface = androidx.compose.ui.graphics.Color.White,
+                primary = androidx.compose.ui.graphics.Color(0xFFFFDB38),
+                onPrimary = androidx.compose.ui.graphics.Color.Black,
+                primaryContainer = androidx.compose.ui.graphics.Color(0xFF403714),
+                onPrimaryContainer = androidx.compose.ui.graphics.Color(0xFFFFEA8C),
+            ),
+            standardLight = BlackThemePreset.standardLight.copy(
+                primary = androidx.compose.ui.graphics.Color(0xFF705B00),
+                primaryContainer = androidx.compose.ui.graphics.Color(0xFFFFE680),
+                onPrimaryContainer = androidx.compose.ui.graphics.Color.Black,
+            ),
+        ),
         SakuraThemePreset,
         OceanThemePreset,
         SpringThemePreset,

@@ -1,3 +1,15 @@
+# ChatLLM
+
+Derivación local de [RikkaHub](https://github.com/rikkahub/rikkahub) 3.4.0 bajo [AGPL-3.0](LICENSE). Conserva su cliente Android e incorpora una integración opcional en Configuración → Integraciones → Hermes Gateway.
+
+<img src="docs/chatllm.svg" width="100" alt="ChatLLM" />
+
+[Informe, versiones y estado de verificación](docs/CHATLLM.md). La configuración Firebase es opcional en esta derivación. Los enlaces de descarga, patrocinio y comunidad del documento original pertenecen a RikkaHub.
+
+---
+
+## Documentación original de RikkaHub
+
 <div align="center">
   <img src="docs/icon.png" alt="App Icon" width="100" />
   <h1>RikkaHub</h1>

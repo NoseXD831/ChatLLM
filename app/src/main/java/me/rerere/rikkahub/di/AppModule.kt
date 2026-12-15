@@ -60,12 +60,9 @@ val appModule = module {
         TTSManager(get())
     }
 
-    single {
-        Firebase.crashlytics
-    }
-
-    single {
-        Firebase.analytics
+    if (me.rerere.rikkahub.BuildConfig.HAS_FIREBASE_CONFIG) {
+        single { Firebase.crashlytics }
+        single { Firebase.analytics }
     }
 
     single {
