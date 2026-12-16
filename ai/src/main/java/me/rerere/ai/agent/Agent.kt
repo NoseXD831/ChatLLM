@@ -68,6 +68,7 @@ interface AgentHooks {
 data class StepRequest(
     val messages: List<UIMessage>,
     val params: TextGenerationParams,
+    val allowedToolNames: Set<String>? = null,
 )
 
 sealed interface AgentEvent {

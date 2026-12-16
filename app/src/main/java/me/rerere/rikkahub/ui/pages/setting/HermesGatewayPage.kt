@@ -39,7 +39,7 @@ class HermesGatewayVM(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("enabled", value).apply()
     }
 
-    fun connect(token: String, username: String) {
+    fun connect(token: String, username: String, native: Boolean) {
         if (!enabled) return
         val url = address.trim().toHttpUrlOrNull()
         if (url != null && url.username.isBlank() && url.password.isBlank() &&
@@ -47,7 +47,7 @@ class HermesGatewayVM(app: Application) : AndroidViewModel(app) {
         ) {
             prefs.edit().putString("origin", url.toString()).apply()
         }
-        client.connect(address, token, username)
+        client.connect(address, token, username, native)
     }
 
     override fun onCleared() = client.close()
@@ -75,7 +75,7 @@ internal fun IntegrationsPage() {
             item(
                 onClick = { nav.navigate(Screen.SettingHermesGateway) },
                 headlineContent = { Text("Hermes Gateway") },
-                supportingContent = { Text("Sesiones y herramientas de un agente externo") },
+                supportingContent = { Text(stringResource(R.string.hg_summary)) },
             )
         }
     }
@@ -84,8 +84,10 @@ internal fun IntegrationsPage() {
 @Composable
 internal fun HermesGatewayPage() {
     val vm = viewModel<HermesGatewayVM>(viewModelStoreOwner = LocalActivity.current as ComponentActivity)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val client = vm.client
     val state by client.state.collectAsStateWithLifecycle()
+    var native by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var draft by remember(state.session) { mutableStateOf("") }
@@ -96,42 +98,47 @@ internal fun HermesGatewayPage() {
             switchItem(
                 checked = vm.enabled,
                 onCheckedChange = { vm.toggle(it); username = ""; token = "" },
-                headlineContent = { Text("Activar integración") },
-                supportingContent = { Text("Independiente del chat y de los proveedores de ChatLLM") },
+                headlineContent = { Text(stringResource(R.string.hg_enable)) },
+                supportingContent = { Text(stringResource(R.string.hg_independent)) },
             )
         }
         if (!vm.enabled) return@IntegrationLayout
         Text(state.status, style = MaterialTheme.typography.titleMedium)
         if (!state.online && !state.busy) {
             OutlinedTextField(vm.address, { vm.address = it; username = ""; token = "" }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text("URL del Gateway") })
-            OutlinedTextField(username, { username = it.trim(); token = "" }, Modifier.fillMaxWidth(),
-                singleLine = true, label = { Text("Usuario (solo para contraseña)") })
+                singleLine = true, label = { Text(stringResource(R.string.hg_address)) })
+            CardGroup {
+                switchItem(checked = native, onCheckedChange = { native = it; token = ""; username = "" },
+                    headlineContent = { Text(stringResource(R.string.native_ticket)) },
+                    supportingContent = { Text(stringResource(R.string.native_ticket_help)) })
+            }
+            if (!native) OutlinedTextField(username, { username = it.trim(); token = "" }, Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text(stringResource(R.string.hg_username)) })
             OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(),
                 singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                label = { Text(if (username.isBlank()) "Token nativo (opcional)" else "Contraseña") })
-            Text("En Termux usa la dirección local del servidor. Para conexiones remotas se requiere HTTPS. Las credenciales no se guardan.",
+                label = { Text(if (native) stringResource(R.string.native_ticket) else if (username.isBlank()) stringResource(R.string.hg_bearer) else stringResource(R.string.hg_password)) })
+            Text(stringResource(R.string.hg_help),
                 style = MaterialTheme.typography.bodySmall)
             Button(onClick = {
-                confirm = "Conectar a " + vm.address + " y consultar las sesiones de este servidor." to {
-                    vm.connect(token, username)
+                confirm = context.getString(R.string.hg_list_confirm, vm.address) to {
+                    vm.connect(token, username, native)
                     token = ""
                 }
-            }) { Text(if (state.status == "Desconectado") "Conectar" else "Reconectar") }
+            }) { Text(if (state.status == "Desconectado") stringResource(R.string.hg_connect) else stringResource(R.string.hg_reconnect)) }
         } else {
             Text(vm.address, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = { client.close() }) { Text("Desconectar") }
+            OutlinedButton(onClick = { client.close() }) { Text(stringResource(R.string.hg_disconnect)) }
         }
         if (!state.online) return@IntegrationLayout
         if (state.notice.isNotBlank()) Text(state.notice, color = MaterialTheme.colorScheme.primary)
         val available = !state.busy && !state.streaming
-        CardGroup(title = { Text("Sesiones del Gateway") }) {
+        CardGroup(title = { Text(stringResource(R.string.hg_sessions)) }) {
             item(onClick = { expanded = !expanded },
-                headlineContent = { Text("Recientes · " + state.sessions.size) })
+                headlineContent = { Text(stringResource(R.string.hg_recent) + " · " + state.sessions.size) })
             if (expanded && available) {
                 state.sessions.forEach { entry ->
                     item(onClick = {
-                        confirm = "¿Reanudar esta sesión en Hermes? " + entry.title to {
+                        confirm = context.getString(R.string.hg_resume) + " " + entry.title to {
                             client.open(entry.id)
                             expanded = false
                         }
@@ -140,13 +147,13 @@ internal fun HermesGatewayPage() {
             }
         }
         Row {
-            TextButton(onClick = { client.refresh() }, enabled = available) { Text("Actualizar") }
+            TextButton(onClick = { client.refresh() }, enabled = available) { Text(stringResource(R.string.hg_refresh)) }
             TextButton(onClick = {
-                confirm = "Crear una sesión en el servidor de Hermes." to { client.open() }
-            }, enabled = available) { Text("Nueva sesión") }
+                confirm = context.getString(R.string.hg_create) to { client.open() }
+            }, enabled = available) { Text(stringResource(R.string.hg_new)) }
         }
         if (state.session.isNotEmpty()) {
-            Text("Sesión activa", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.hg_active), style = MaterialTheme.typography.titleMedium)
             SelectionContainer {
                 Column {
                     if (state.history.isNotBlank()) Text(state.history)
@@ -156,27 +163,27 @@ internal fun HermesGatewayPage() {
             if (state.streaming) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 OutlinedButton(enabled = !state.busy, onClick = {
-                    confirm = "¿Interrumpir esta generación en Hermes?" to { client.interrupt() }
-                }) { Text("Interrumpir") }
+                    confirm = context.getString(R.string.hg_interrupt) to { client.interrupt() }
+                }) { Text(stringResource(R.string.hg_stop)) }
             } else {
                 OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Mensaje para esta sesión") }, maxLines = 6)
+                    label = { Text(stringResource(R.string.hg_input)) }, maxLines = 6)
                 Button(enabled = available && draft.isNotBlank(), onClick = {
                     val message = draft.trim()
-                    confirm = "Enviar este mensaje a Hermes. El agente podrá utilizar las herramientas autorizadas en el servidor.\n\n$message" to {
+                    confirm = context.getString(R.string.hg_send_confirm) + "\n\n$message" to {
                         client.submit(message)
                         draft = ""
                     }
-                }) { Text("Enviar a Hermes") }
+                }) { Text(stringResource(R.string.hg_send)) }
             }
         }
-        OutlinedButton(onClick = { client.tools() }, enabled = available) { Text("Consultar herramientas") }
+        OutlinedButton(onClick = { client.tools() }, enabled = available) { Text(stringResource(R.string.hg_tools)) }
         state.tools.forEach { Text(it) }
     }
     confirm?.let { action ->
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text("Hermes Gateway") },
             text = { Text(action.first, Modifier.verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { confirm = null; action.second() }) { Text("Confirmar") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar") } })
+            confirmButton = { TextButton(onClick = { confirm = null; action.second() }) { Text(stringResource(R.string.hg_confirm)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.hg_cancel)) } })
     }
 }

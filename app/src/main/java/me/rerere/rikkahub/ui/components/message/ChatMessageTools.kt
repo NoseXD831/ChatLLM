@@ -1,4 +1,5 @@
 package me.rerere.rikkahub.ui.components.message
+import me.rerere.rikkahub.data.ai.displayCopy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -156,6 +157,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         return
     }
 
+    val tool = remember(tool) { tool.displayCopy() }
     val renderer = remember(tool.toolName) { ToolUIRegistry.resolve(tool.toolName) }
     val outputJson = remember(tool) {
         if (tool.isExecuted) {
@@ -187,7 +189,7 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
     val isPending = tool.isPending
     val isDenied = tool.approvalState is ToolApprovalState.Denied
     // 执行出错（含被拒绝）时输出是带 error 字段的 JSON，见 AgentLoop 的 errorOutput
-    val failed = isDenied || outputJson?.jsonObjectOrNull?.get("error").let { it != null && it !is JsonNull }
+    val failed = isDenied || (tool.toolName == "workspace_shell" && (outputJson?.jsonObjectOrNull?.get("exitCode") as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let { it != 0 } == true) || outputJson?.jsonObjectOrNull?.get("error").let { it != null && it !is JsonNull }
     val images = tool.output.filterIsInstance<UIMessagePart.Image>()
     val duration = rememberToolDuration(tool, loading)
 
@@ -221,7 +223,16 @@ fun ChainOfThoughtScope.ChatMessageToolStep(
         },
         label = {
             Text(
-                text = renderer.title(context),
+                text = renderer.title(context) + " · " + stringResource(when {
+                    isPending -> R.string.activity_review
+                    isDenied -> R.string.activity_denied
+                    failed -> R.string.activity_error
+                    tool.isExecuted -> R.string.activity_done
+                    tool.startedAt != null && loading -> R.string.activity_running
+                    tool.startedAt != null -> R.string.activity_interrupted
+                    loading -> R.string.activity_analyzing
+                    else -> R.string.activity_waiting
+                }),
                 style = stepLabelTextStyle,
                 color = stepLabelColor(failed = failed),
                 modifier = Modifier.shimmer(isLoading = loading),

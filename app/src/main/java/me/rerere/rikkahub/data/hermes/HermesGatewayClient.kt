@@ -35,14 +35,14 @@ internal class HermesGatewayClient(private val scope: CoroutineScope) : AutoClos
     private var transport: GatewayConnection? = null
     private var connectionJob: Job? = null
 
-    fun connect(address: String, bearer: String, username: String = "") {
+    fun connect(address: String, bearer: String, username: String = "", native: Boolean = false) {
         close()
         val client = GatewayConnection()
         transport = client
         current.value = GatewayState(busy = true, status = "Conectando…")
         connectionJob = scope.launch {
             try {
-                client.connect(address, bearer, username)
+                client.connect(address, bearer, username, native)
                 val rows = client.listSessions()
                 if (transport !== client) return@launch
                 current.value = GatewayState(online = true, status = "Conectado · JSON-RPC", sessions = rows)

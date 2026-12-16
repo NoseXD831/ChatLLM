@@ -16,11 +16,8 @@ class RequestLoggingInterceptor : Interceptor {
         val startTime = System.currentTimeMillis()
 
         val requestHeaders = request.headers.toMap()
-        val requestBody = request.body?.let { body ->
-            val buffer = Buffer()
-            body.writeTo(buffer)
-            buffer.readUtf8()
-        }
+        // Raw bodies contain private chat context and tool outputs.
+        val requestBody: String? = null
 
         val response: Response
         var error: String? = null
@@ -28,11 +25,11 @@ class RequestLoggingInterceptor : Interceptor {
         try {
             response = chain.proceed(request)
         } catch (e: Exception) {
-            error = e.message
+            error = e.javaClass.simpleName
             Logging.logRequest(
                 LogEntry.RequestLog(
                     tag = "HTTP",
-                    url = request.url.toString(),
+                    url = request.url.redact(),
                     method = request.method,
                     requestHeaders = requestHeaders,
                     requestBody = requestBody,
@@ -48,7 +45,7 @@ class RequestLoggingInterceptor : Interceptor {
         Logging.logRequest(
             LogEntry.RequestLog(
                 tag = "HTTP",
-                url = request.url.toString(),
+                url = request.url.redact(),
                 method = request.method,
                 requestHeaders = requestHeaders,
                 requestBody = requestBody,
@@ -64,7 +61,7 @@ class RequestLoggingInterceptor : Interceptor {
 
     private fun okhttp3.Headers.toMap(): Map<String, String> {
         return names().associateWith { name ->
-            if (name.equals("Proxy-Authorization", ignoreCase = true)) {
+            if (name.lowercase() !in setOf("content-type", "content-length", "accept", "date")) {
                 "██"
             } else {
                 get(name) ?: ""

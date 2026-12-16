@@ -465,6 +465,18 @@ class ChatService(
     }
 
     /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
+    internal suspend fun scheduledReply(chat: Uuid, assistant: Uuid, prompt: String): String? {
+        return withLoadedSession(chat, newConversationAssistantId = assistant) { session ->
+            check(session.state.value.assistantId == assistant)
+            try {
+                enqueueVoiceMessage(chat, prompt).await()
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                withContext(kotlinx.coroutines.NonCancellable) { stopGeneration(chat) }
+                throw cancel
+            }
+        }
+    }
+
     fun enqueueVoiceMessage(conversationId: Uuid, text: String): Deferred<String?> {
         val session = sessionManager.getOrCreate(conversationId)
         val reply = CompletableDeferred<String?>()
@@ -534,6 +546,7 @@ class ChatService(
                             UIMessage(
                                 role = MessageRole.USER,
                                 parts = processedContent,
+                                isAutomatedTask = queued.reply != null && taskMarker(context, conversationId).exists() && session.state.value.currentMessages.none { it.role == MessageRole.USER },
                             ).toMessageNode(),
                     )
                 }

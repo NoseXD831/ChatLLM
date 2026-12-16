@@ -1,4 +1,5 @@
 package me.rerere.rikkahub.data.datastore
+import me.rerere.rikkahub.data.ai.mcp.McpVault
 
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -117,6 +118,7 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         plain(OCR_PROMPT, Settings::ocrPrompt) { copy(ocrPrompt = it) },
 
         // 自动压缩
+        plain(SHARE_CHAT_CONTEXT, Settings::shareChatContext) { copy(shareChatContext = it) },
         plain(ENABLE_AUTO_COMPRESS, Settings::enableAutoCompress) { copy(enableAutoCompress = it) },
         plain(AUTO_COMPRESS_THRESHOLD, Settings::autoCompressThreshold) { copy(autoCompressThreshold = it) },
 
@@ -129,12 +131,18 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         json(ASSISTANT_TAGS, Settings::assistantTags) { copy(assistantTags = it) },
 
         // 搜索
-        json(SEARCH_SERVICES, Settings::searchServices) { copy(searchServices = it) },
+        SettingsField(SEARCH_SERVICES, Settings::searchServices, { copy(searchServices = it) },
+            encode = { McpVault.protect(JsonInstant.encodeToString(it)) },
+            decode = { value -> runCatching {
+                JsonInstant.decodeFromString<List<me.rerere.search.SearchServiceOptions>>(McpVault.read(value))
+            }.getOrElse { emptyList() } }),
         json(SEARCH_COMMON, Settings::searchCommonOptions) { copy(searchCommonOptions = it) },
         plain(SEARCH_SELECTED, Settings::searchServiceSelected) { copy(searchServiceSelected = it) },
 
         // MCP
-        json(MCP_SERVERS, Settings::mcpServers) { copy(mcpServers = it) },
+        SettingsField(MCP_SERVERS, Settings::mcpServers, { copy(mcpServers = it) },
+            encode = { McpVault.protect(JsonInstant.encodeToString(it)) },
+            decode = { value -> runCatching { JsonInstant.decodeFromString<List<me.rerere.rikkahub.data.ai.mcp.McpServerConfig>>(McpVault.read(value)) }.getOrElse { emptyList() } }),
 
         // WebDAV
         json(WEBDAV_CONFIG, Settings::webDavConfig) { copy(webDavConfig = it) },
@@ -205,6 +213,14 @@ internal fun Preferences.toSettings(): Settings =
 internal fun MutablePreferences.putSettings(settings: Settings, persisted: Settings? = null) {
     SETTINGS_FIELDS.forEach { field ->
         if (persisted == null || field.changed(persisted, settings)) {
+            if (field.key == SettingsStore.MCP_SERVERS && settings.mcpServers.isEmpty() &&
+                this[SettingsStore.MCP_SERVERS]?.let { encrypted ->
+                    runCatching { McpVault.read(encrypted) }.isFailure
+                } == true) return@forEach
+            if (field.key == SettingsStore.SEARCH_SERVICES &&
+                this[SettingsStore.SEARCH_SERVICES]?.let { encrypted ->
+                    runCatching { McpVault.read(encrypted) }.isFailure
+                } == true) return@forEach
             field.write(this, settings)
         }
     }

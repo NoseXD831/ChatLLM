@@ -366,7 +366,7 @@ private fun RecommendProviderItem(
             }
             FilledTonalIconButton(onClick = onAdd, enabled = !added) {
                 if (added) {
-                    Icon(HugeIcons.Tick02, contentDescription = "已添加")
+                    Icon(HugeIcons.Tick02, contentDescription = stringResource(R.string.provider_added))
                 } else {
                     Icon(HugeIcons.Add01, contentDescription = stringResource(R.string.setting_provider_page_add))
                 }
@@ -718,7 +718,7 @@ private fun ProviderItem(
                     }
                     if (provider.name == "AiHubMix") {
                         Tag(type = TagType.INFO) {
-                            Text("10% 优惠")
+                            Text(stringResource(R.string.provider_discount))
                         }
                     }
                 }

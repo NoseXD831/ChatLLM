@@ -43,7 +43,12 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
             required = listOf("query")
         )
 
-    override fun scrapingParameters(options: SearchServiceOptions.SearXNGOptions): InputSchema? = null
+    override fun scrapingParameters(options: SearchServiceOptions.SearXNGOptions): InputSchema = InputSchema.Obj(buildJsonObject {
+        put("url", buildJsonObject {
+            put("type", "string")
+            put("description", "Public HTTPS URL, no redirects. Static HTML or plain text.")
+        })
+    }, listOf("url"))
 
     override suspend fun search(
         params: JsonObject,
@@ -58,7 +63,9 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
             val query = params["query"]?.jsonPrimitive?.content ?: error("query is required")
 
             // 构建查询URL
-            val baseUrl = serviceOptions.url.trimEnd('/')
+            val baseUrl = serviceOptions.url.trim().trimEnd('/').removeSuffix("/search")
+            val endpoint = baseUrl.toHttpUrl()
+            require(endpoint.query == null && endpoint.fragment == null) { "Use the SearXNG instance URL without query or fragment" }
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val url = "$baseUrl/search?q=$encodedQuery&format=json"
                 .toHttpUrl()
@@ -85,19 +92,16 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
                 }
                 .build()
 
-            Log.i(TAG, "search: $url")
+            require(url.username.isEmpty() && url.password.isEmpty())
+            require(url.isHttps || url.host in setOf("localhost","127.0.0.1","::1"))
 
-            val response = httpClient.newCall(request).await()
+            val response = httpClient.newBuilder().followRedirects(false).build().newCall(request).await()
             if (response.isSuccessful) {
-                val bodyRaw = response.body.string()
-                val searchResponse = runCatching {
-                    json.decodeFromString<SearXNGResponse>(bodyRaw)
-                }.onFailure {
-                    it.printStackTrace()
-                    println("SearXNG response body: $bodyRaw")
-                    error("Failed to decode SearXNG response: ${it.message}")
-                }.getOrThrow()
-
+                val searchResponse = response.use {
+                    require(it.body.contentType()?.subtype == "json") { "SearXNG requires JSON search enabled. Check access restrictions." }
+                    require(!it.body.source().request(4194305)) { "Response exceeds 4 MiB" }
+                    json.decodeFromString<SearXNGResponse>(it.body.string())
+                }
                 // 转换为标准格式，取前 N 个结果
                 val items = searchResponse.results
                     .take(commonOptions.resultSize)
@@ -105,14 +109,20 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
                         SearchResultItem(
                             title = result.title,
                             url = result.url,
-                            text = result.content
+                            text = result.content.orEmpty(),
+                            publishedDate = result.publishedDate,
+                            engines = result.engines.ifEmpty { listOfNotNull(result.engine) }
                         )
                     }
 
                 return@withContext Result.success(SearchResult(items = items))
             } else {
-                val errorBody = response.body?.string()
-                println("SearXNG API error: ${response.code} - $errorBody")
+                response.close()
+                if (response.code == 401) {
+                    if (response.challenges().any { it.scheme.equals("Basic", true) }) error("SearXNG requires HTTP Basic credentials")
+                    error("SearXNG requires unsupported authentication")
+                }
+                if (response.code == 403) error("SearXNG denied access. Check JSON format permissions")
                 error("SearXNG request failed with status ${response.code}")
             }
         }
@@ -123,7 +133,15 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
         commonOptions: SearchCommonOptions,
         serviceOptions: SearchServiceOptions.SearXNGOptions
     ): Result<ScrapedResult> {
-        return Result.failure(Exception("Scraping is not supported for SearXNG"))
+        return withContext(Dispatchers.IO) {
+            try {
+                Result.success(readPublicPage(requireNotNull(params["url"]?.jsonPrimitive?.content)))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(IllegalArgumentException("Public page unavailable or blocked"))
+            }
+        }
     }
 
 
@@ -140,6 +158,9 @@ object SearXNGService : SearchService<SearchServiceOptions.SearXNGOptions> {
         @SerialName("title")
         val title: String,
         @SerialName("content")
-        val content: String,
+        val content: String? = null,
+        val publishedDate: String? = null,
+        val engines: List<String> = emptyList(),
+        val engine: String? = null,
     )
 }

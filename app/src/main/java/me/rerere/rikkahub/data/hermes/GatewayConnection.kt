@@ -38,6 +38,13 @@ internal class GatewayAuthentication(private val http: OkHttpClient, address: St
         }
     }
 
+    fun nativeTicket(ticket: String): Request {
+        require(base.host in setOf("127.0.0.1", "::1") && base.encodedPath == "/")
+        require(ticket.matches(Regex("[a-zA-Z0-9._~-]+")))
+        return request("api/ws").header("Sec-WebSocket-Protocol",
+            "hermes-gateway-v1, hermes-gateway-ticket.$ticket").build()
+    }
+
     fun dial(bearer: String, username: String): Request {
         val status = Json.parseToJsonElement(read(request("api/status"))).jsonObject
         val gated = status.str("auth_required") == "true" || bearer.isNotEmpty() || username.isNotEmpty()
@@ -88,8 +95,11 @@ internal class GatewayConnection : WebSocketListener(), AutoCloseable {
     @Volatile private var socket: WebSocket? = null
     @Volatile private var closed = false
 
-    suspend fun connect(address: String, bearer: String, username: String = "") {
-        val request = withContext(Dispatchers.IO) { GatewayAuthentication(http, address).dial(bearer, username) }
+    suspend fun connect(address: String, bearer: String, username: String = "", native: Boolean = false) {
+        val request = withContext(Dispatchers.IO) {
+            val auth = GatewayAuthentication(http, address)
+            if (native) auth.nativeTicket(bearer.trim()) else auth.dial(bearer, username)
+        }
         synchronized(this) {
             check(!closed)
             socket = http.newWebSocket(request, this)
@@ -112,6 +122,14 @@ internal class GatewayConnection : WebSocketListener(), AutoCloseable {
             return withTimeout(30000) { result.await() }
         } finally {
             pending.remove(id)
+        }
+    }
+
+    override fun onOpen(webSocket: WebSocket, response: Response) {
+        if (webSocket.request().header("Sec-WebSocket-Protocol") != null &&
+            response.header("Sec-WebSocket-Protocol") != "hermes-gateway-v1") {
+            fail("Gateway protocol mismatch")
+            webSocket.cancel()
         }
     }
 

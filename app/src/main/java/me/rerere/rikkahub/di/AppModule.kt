@@ -106,6 +106,7 @@ val appModule = module {
 
     single {
         ChatToolFactory(
+            settingsStore = get(),
             context = get(),
             memoryRepository = get(),
             conversationRepository = get(),
@@ -126,6 +127,7 @@ val appModule = module {
 
     single {
         ChatRequestFactory(
+            conversations = get(),
             context = get(),
             providerManager = get(),
             usageRecorder = get(),

@@ -1,4 +1,5 @@
 package me.rerere.rikkahub.data.datastore
+import me.rerere.rikkahub.data.ai.mcp.McpVault
 
 import android.content.Context
 import android.util.Log
@@ -128,6 +129,7 @@ class SettingsStore internal constructor(
         val OCR_PROMPT = stringPreferencesKey("ocr_prompt")
 
         // 自动压缩
+        val SHARE_CHAT_CONTEXT = booleanPreferencesKey("share_chat_context")
         val ENABLE_AUTO_COMPRESS = booleanPreferencesKey("enable_auto_compress")
         val AUTO_COMPRESS_THRESHOLD = floatPreferencesKey("auto_compress_threshold")
 
@@ -229,7 +231,14 @@ class SettingsStore internal constructor(
         // 整份设置的 JSON 解码很重，不能放在主线程
         scope.launch(Dispatchers.Default) {
             state.value = try {
-                preferencesFlow.first().toSettings().normalized()
+                val prefs = preferencesFlow.first()
+                for (key in listOf(MCP_SERVERS, SEARCH_SERVICES)) {
+                    if (prefs[key]?.let(McpVault::legacy) != true) continue
+                    runCatching { dataStore.edit { values ->
+                        values[key]?.takeIf(McpVault::legacy)?.let { values[key] = McpVault.protect(it) }
+                    } }.onFailure { Log.w(TAG, "Service encryption migration deferred") }
+                }
+                prefs.toSettings().normalized()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

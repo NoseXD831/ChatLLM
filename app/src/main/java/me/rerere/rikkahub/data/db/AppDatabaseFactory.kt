@@ -37,6 +37,7 @@ internal object AppDatabaseFactory {
                     // 旧版本搜索用 jieba 分词，会把词典解压到这里（约 14MB），现在不再需要
                     File(context.filesDir, "simple_dict").takeIf { it.exists() }?.deleteRecursively()
                     createMessageFtsTables(db)
+                    me.rerere.rikkahub.data.ai.GlobalRecall(me.rerere.rikkahub.data.ai.AndroidRecallSql(db)).open()
                 }
             })
             .openHelperFactory(SQLiteConfiguration.openHelperFactory(context))

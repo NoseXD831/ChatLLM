@@ -155,6 +155,7 @@ internal fun AssistantBasicContent(
             )
         }
 
+        ProjectControls(assistant)
         CardGroup {
             formItem(
                 headlineContent = { Text(stringResource(R.string.assistant_page_name)) },
@@ -204,6 +205,41 @@ internal fun AssistantBasicContent(
                     },
                 )
             }
+            switchItem(checked = assistant.allowExternalSearch,
+                onCheckedChange = { onUpdate(assistant.copy(allowExternalSearch = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_search)) })
+            switchItem(checked = assistant.allowDocumentSearch,
+                onCheckedChange = { onUpdate(assistant.copy(allowDocumentSearch = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_docs)) })
+            switchItem(checked = assistant.allowMcpCalls,
+                onCheckedChange = { onUpdate(assistant.copy(allowMcpCalls = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_mcp)) })
+            switchItem(checked = assistant.allowWorkspaceRead,
+                onCheckedChange = { onUpdate(assistant.copy(allowWorkspaceRead = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_read)) })
+            switchItem(checked = assistant.allowWorkspaceWrite,
+                onCheckedChange = { onUpdate(assistant.copy(allowWorkspaceWrite = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_write)) })
+            switchItem(checked = assistant.allowWorkspaceShell && assistant.allowWorkspaceRead && assistant.allowWorkspaceWrite,
+                enabled = assistant.allowWorkspaceRead && assistant.allowWorkspaceWrite,
+                onCheckedChange = { onUpdate(assistant.copy(allowWorkspaceShell = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_shell)) },
+                supportingContent = { Text(stringResource(R.string.agent_shell_note)) })
+            switchItem(checked = assistant.collaborate,
+                onCheckedChange = { onUpdate(assistant.copy(collaborate = it)) },
+                headlineContent = { Text(stringResource(R.string.agent_collaboration)) },
+                supportingContent = { Text(stringResource(R.string.agent_collaboration_help)) })
+            if (assistant.collaborate) formItem(headlineContent = { Text(stringResource(R.string.agent_specialty)) }) {
+                OutlinedTextField(value = assistant.agentSummary, onValueChange = { onUpdate(assistant.copy(agentSummary = it.take(200))) },
+                    modifier = Modifier.fillMaxWidth())
+            }
+            switchItem(checked = assistant.shareProfileContext,
+                onCheckedChange = { onUpdate(assistant.copy(shareProfileContext = it)) },
+                headlineContent = { Text(stringResource(R.string.shared_context)) })
+            switchItem(checked = assistant.confirmExternalTools,
+                onCheckedChange = { onUpdate(assistant.copy(confirmExternalTools = it)) },
+                headlineContent = { Text(stringResource(R.string.review_tools)) },
+                supportingContent = { Text(stringResource(R.string.review_tools_detail)) })
             switchItem(
                 checked = assistant.useAssistantAvatar,
                 onCheckedChange = {

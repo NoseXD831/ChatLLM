@@ -41,6 +41,7 @@ internal class McpOAuthDiscoveryClient(
         val issuer: String? = null,
         @SerialName("authorization_endpoint") val authorizationEndpoint: String? = null,
         @SerialName("token_endpoint") val tokenEndpoint: String? = null,
+        @SerialName("token_endpoint_auth_methods_supported") val authMethods: List<String>? = null,
         @SerialName("registration_endpoint") val registrationEndpoint: String? = null,
         @SerialName("scopes_supported") val scopesSupported: List<String>? = null,
         @SerialName("code_challenge_methods_supported") val codeChallengeMethodsSupported: List<String>? = null,
@@ -58,13 +59,15 @@ internal class McpOAuthDiscoveryClient(
                 addAll(wellKnownProtectedResourceUrls(serverUrl))
             }.distinct()
             for (url in candidates) {
+                if (!validOAuthEndpoint(url, serverUrl)) continue
                 val metadata = runCatching { getJson<ProtectedResourceMetadata>(url) }.getOrNull()
                 if (metadata != null && metadata.authorizationServers.isNotEmpty()) {
-                    Log.i(TAG, "Protected resource metadata: $url -> ${metadata.authorizationServers}")
+                    val target = metadata.resource?.let { canonicalResource(it) }
+                    if (target != null && target != canonicalResource(serverUrl)) continue
                     return@withContext metadata
                 }
             }
-            error("无法发现受保护资源元数据 (protected resource metadata)")
+            error("No protected resource metadata")
         }
 
     /** 依次尝试 RFC 8414 与 OIDC Discovery 的 well-known 路径。 */
@@ -73,14 +76,15 @@ internal class McpOAuthDiscoveryClient(
             for (url in wellKnownAuthorizationServerUrls(issuer)) {
                 val metadata = runCatching { getJson<AuthorizationServerMetadata>(url) }.getOrNull()
                 if (metadata?.authorizationEndpoint != null && metadata.tokenEndpoint != null) {
-                    Log.i(TAG, "Authorization server metadata: $url")
+                    if (metadata.issuer != null && metadata.issuer != issuer) continue
                     return@withContext metadata
                 }
             }
-            error("无法发现授权服务器元数据 (authorization server metadata): $issuer")
+            error("No authorization server metadata")
         }
 
     private suspend fun probeResourceMetadataUrl(serverUrl: String): String? {
+        if (!validOAuthEndpoint(serverUrl, serverUrl)) return null
         val request = Request.Builder()
             .url(serverUrl)
             .header("Accept", "application/json, text/event-stream")
@@ -139,9 +143,10 @@ internal class McpOAuthDiscoveryClient(
 
     private suspend fun execute(request: Request): String {
         executeRaw(request).use { response ->
+            require(!response.body.source().request(1_048_577)) { "Metadata too large" }
             val body = response.body.string()
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${request.url}: ${body.take(300)}")
+                throw IOException("OAuth discovery HTTP ${response.code}")
             }
             return body
         }
@@ -149,7 +154,7 @@ internal class McpOAuthDiscoveryClient(
 
     private suspend fun executeRaw(request: Request): Response =
         suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
+            val call = httpClient.newBuilder().followRedirects(false).build().newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -182,3 +187,18 @@ internal class McpOAuthDiscoveryClient(
         }
     }
 }
+
+internal fun validOAuthEndpoint(endpoint: String, server: String): Boolean {
+    val parsed = endpoint.toHttpUrlOrNull() ?: return false
+    val origin = server.toHttpUrlOrNull() ?: return false
+    if (parsed.username.isNotBlank() || parsed.password.isNotBlank() || parsed.fragment != null) return false
+    if (parsed.host in setOf("127.0.0.1", "::1", "localhost")) return parsed.host == origin.host
+    return parsed.isHttps
+}
+
+internal fun McpOAuthDiscoveryClient.AuthorizationServerMetadata.registrationAuthMethod(): String =
+    when {
+        authMethods == null || "none" in authMethods -> "none"
+        "client_secret_post" in authMethods -> "client_secret_post"
+        else -> error("Unsupported token endpoint authentication")
+    }

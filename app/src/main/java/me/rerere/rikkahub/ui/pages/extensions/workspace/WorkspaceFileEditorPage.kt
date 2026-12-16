@@ -95,7 +95,7 @@ fun WorkspaceFileEditorPage(
                 actions = {
                     if (supportsPreview && !loading && loadError == null) {
                         TextButton(onClick = { showPreview = !showPreview }) {
-                            Text(if (showPreview) "源码" else "预览")
+                            Text(if (showPreview) androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.file_source) else androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.file_preview))
                         }
                     }
                     if (editable && !loading && loadError == null) {

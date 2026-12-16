@@ -66,6 +66,7 @@ suspend fun createWorkspaceTools(
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
         add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
+        if (workspace.capabilities().rootfs) addAll(dependencyTools(workspaceRepository, workspaceId, shellCwd.orEmpty()))
         if (background != null) {
             add(createShellOutputTool(background))
             add(createShellKillTool(background))
@@ -318,6 +319,7 @@ private fun createShellTool(
             val result = workspaceRepository.executeCommand(workspaceId, command, cwd, timeoutMillis)
             buildJsonObject {
                 put("exitCode", result.exitCode)
+                if (result.exitCode == 127) put("missingCommand", "Check command -v and /etc/os-release before requesting workspace_install_*. Never install without explicit approval.")
                 put("stdout", result.stdout)
                 put("stderr", result.stderr)
                 put("timedOut", result.timedOut)

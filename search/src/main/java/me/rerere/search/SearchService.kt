@@ -122,6 +122,7 @@ data class SearchResult(
         /** Provider-supplied publication date. Null means that no date was supplied. */
         val publishedDate: String? = null,
         val highlights: List<String> = emptyList(),
+        val engines: List<String> = emptyList(),
     )
 }
 

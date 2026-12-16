@@ -38,6 +38,7 @@ class InvalidMcpServerNamesException(val names: List<String>) :
 
 /** Creates the complete tool set for one generation run, including approval resumption. */
 class ChatToolFactory(
+    private val settingsStore: me.rerere.rikkahub.data.datastore.SettingsStore,
     private val context: Context,
     private val memoryRepository: MemoryRepository,
     private val conversationRepository: ConversationRepository,
@@ -54,9 +55,14 @@ class ChatToolFactory(
         conversationId: Uuid,
         workspaceCwd: String? = null,
     ): List<Tool> {
-        val workspaceTools =
-            createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
-        val tools = buildList {
+        val workspaceTools = createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
+            .filter { assistant.permits(it.name) }
+        val scheduled = me.rerere.rikkahub.service.taskMarker(context, conversationId).exists()
+        val tools = buildList<Tool> {
+            me.rerere.rikkahub.data.ai.libraryTool(context, assistant)?.let { add(it) }
+            if (!scheduled && assistant.collaborate) {
+                delegationTool(assistant, settingsStore)?.let { add(it) }
+            }
             if (assistant.enableMemory) {
                 addAll(buildMemoryTools(memoryRepository, assistant.memoryId))
             }
@@ -77,7 +83,7 @@ class ChatToolFactory(
                 )
             }
 
-            val mcpTools = mcpManager.getAllAvailableTools(assistant)
+            val mcpTools = if (assistant.allowMcpCalls) mcpManager.getAllAvailableTools(assistant) else emptyList()
             val invalidNames = mcpTools
                 .map { it.second }
                 .distinct()
@@ -85,21 +91,43 @@ class ChatToolFactory(
             if (invalidNames.isNotEmpty()) {
                 throw InvalidMcpServerNamesException(invalidNames)
             }
+            val catalog = mutableListOf<Tool>()
             mcpTools.forEach { (serverId, serverName, tool) ->
-                add(
+                catalog.add(
                     Tool(
                         name = "mcp__${serverName}__${tool.name}",
                         description = tool.description ?: "",
                         parameters = { tool.inputSchema },
                         needsApproval = { tool.needsApproval },
-                        execute = { mcpManager.callTool(serverId, tool.name, it.jsonObject) },
+                        execute = { args ->
+                            check(mcpManager.getAllAvailableTools(assistant).any {
+                                it.first == serverId && it.second == serverName && it.third == tool
+                            }) { "MCP authorization changed" }
+                            mcpManager.callTool(serverId, tool.name, args.jsonObject)
+                        },
                     )
                 )
             }
+            if (catalog.isNotEmpty()) {
+                require(catalog.distinctBy { it.name }.size == catalog.size) { "Duplicate MCP tool name" }
+                addAll(catalog)
+                add(discoveryTool(catalog))
+            }
+        }.filter { assistant.permits(it.name) }.map { tool ->
+            val sensitive = tool.name.startsWith("workspace_") || tool.name.startsWith("mcp__") ||
+                tool.name in setOf("search_web", "scrape_web")
+            val review = tool.name.startsWith("workspace_shell") || (scheduled && tool.name != DISCOVER) ||
+                (assistant.confirmExternalTools && sensitive)
+            tool.copy(needsApproval = { review || tool.needsApproval(it) }, execute = { args ->
+                val live = settingsStore.settingsFlow.value.assistants.singleOrNull { it.id == assistant.id }
+                check(live != null && live.permits(tool.name)) { "Tool permission revoked" }
+                check(!sensitive || review || !live.confirmExternalTools) { "New approval required" }
+                tool.execute(args)
+            })
         }
         // 过长的输出存成文件让模型用 shell 按需读取；没有 shell 时模型读不到文件，只能原样返回。
         // 文件放在本机, 只有本地 Rootfs 挂载了 /tool_outputs, 远程工作区同样读不到
-        val canReadToolOutputs = workspaceTools.isNotEmpty() &&
+        val canReadToolOutputs = workspaceTools.any { it.name == "workspace_shell" } &&
             assistant.workspaceId?.let { workspaceRepository.getById(it.toString()) }?.capabilities()?.rootfs == true
         return if (canReadToolOutputs) tools.map(::withOutputTruncation) else tools
     }

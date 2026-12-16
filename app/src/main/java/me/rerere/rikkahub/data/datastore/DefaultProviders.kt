@@ -103,7 +103,7 @@ val DEFAULT_PROVIDERS = listOf(
             )
         },
         shortDescription = {
-            Text("AI 图片/视频生成，GPT-Image-2 低至 $0.006/张")
+            Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_image))
         },
     ),
     ProviderSetting.OpenAI(
@@ -280,7 +280,7 @@ val DEFAULT_PROVIDERS = listOf(
         description = {
             Text(
                 text = buildAnnotatedString {
-                    append("主要为 RP 玩家服务的站点")
+                    append(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_rp))
                     appendLine()
                     append("官网：")
                     withLink(LinkAnnotation.Url("https://sta1n.ai")) {
@@ -292,7 +292,7 @@ val DEFAULT_PROVIDERS = listOf(
             )
         },
         shortDescription = {
-            Text("主要为 RP 玩家服务的站点")
+            Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_rp))
         },
     ),
     ProviderSetting.OpenAI(
@@ -317,7 +317,7 @@ val DEFAULT_PROVIDERS = listOf(
             )
         },
         shortDescription = {
-            Text("主打 DeepSeek 系列，为角色扮演与长剧情打造")
+            Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_story))
         },
     ),
     ProviderSetting.OpenAI(
@@ -349,7 +349,7 @@ val DEFAULT_PROVIDERS = listOf(
             )
         },
         shortDescription = {
-            Text("OpenAI 兼容网关，优惠价提供 300+ 模型")
+            Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_openai))
         },
     ),
     ProviderSetting.OpenAI(
@@ -380,7 +380,7 @@ val DEFAULT_PROVIDERS = listOf(
             )
         },
         shortDescription = {
-            Text("免注册开箱即聊 · 包月畅聊 Gemini / DeepSeek / Claude / 入梦")
+            Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.provider_info_month))
         },
     ),
     ProviderSetting.Claude(

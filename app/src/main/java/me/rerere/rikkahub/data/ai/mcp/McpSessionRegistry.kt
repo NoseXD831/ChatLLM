@@ -256,7 +256,7 @@ internal class McpSessionRegistry(
                 throw e
             } catch (e: Exception) {
                 closeClient(sdkClient, config.commonOptions.name)
-                Log.e(TAG, "Failed to connect MCP server ${config.id}", e)
+                Log.e(TAG, "Failed to connect MCP server ${config.id}: ${e.javaClass.simpleName}")
                 if (oauthCoordinator.needsAuthorization(config, e)) {
                     statusStore.update(config.id, McpStatus.NeedsAuthorization)
                     ConnectResult.NeedsAuthorization
@@ -309,13 +309,23 @@ internal class McpSessionRegistry(
         sdkClient: Client,
         connectionConfig: McpServerConfig,
     ): McpServerConfig {
-        val serverTools = sdkClient.listTools().tools
+        val serverTools = mutableListOf<Tool>()
+        val seen = mutableSetOf<String>()
+        var page = sdkClient.listTools()
+        while (true) {
+            serverTools.addAll(page.tools)
+            val next = page.nextCursor ?: break
+            check(seen.add(next)) { "MCP repeated a discovery cursor" }
+            page = sdkClient.listTools(io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest(
+                io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams(cursor = next)
+            ))
+        }
         Log.i(TAG, "Synced ${serverTools.size} tools from ${connectionConfig.id}")
         var updatedConfig = connectionConfig
         settingsStore.update { old ->
             old.copy(
                 mcpServers = old.mcpServers.map { storedConfig ->
-                    if (storedConfig.id != connectionConfig.id) return@map storedConfig
+                    if (storedConfig.id != connectionConfig.id || storedConfig.serverUrl != connectionConfig.serverUrl) return@map storedConfig
                     val tools = mergeTools(storedConfig.commonOptions.tools, serverTools)
                     storedConfig.clone(commonOptions = storedConfig.commonOptions.copy(tools = tools))
                         .also { updatedConfig = it }
@@ -336,7 +346,7 @@ internal class McpSessionRegistry(
             requestReconnect(config.id, sdkClient)
         }
         transport.onError { error ->
-            Log.e(TAG, "Transport error for ${config.id}: ${error.message}")
+            Log.e(TAG, "Transport error for ${config.id}: ${error.javaClass.simpleName}")
             if (!isSseStreamGiveUpError(error)) requestReconnect(config.id, sdkClient)
         }
     }
@@ -363,7 +373,7 @@ internal class McpSessionRegistry(
                     session.client = null
                     session.connectedConfig = null
                     failedClient?.let { closeClient(it, session.config.commonOptions.name) }
-                    statusStore.update(configId, McpStatus.Error("连接断开，已达最大重连次数"))
+                    statusStore.update(configId, McpStatus.Error("MCP reconnect limit reached"))
                     return@withLock
                 }
 

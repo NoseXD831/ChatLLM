@@ -2,6 +2,8 @@ package me.rerere.rikkahub.data.repository
 
 import android.database.sqlite.SQLiteBlobTooBigException
 import android.util.Log
+import me.rerere.rikkahub.data.ai.AndroidRecallSql
+import me.rerere.rikkahub.data.ai.GlobalRecall
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -340,12 +342,25 @@ class ConversationRepository(
         }.toMap()
     }
 
+    private fun recall() = GlobalRecall(AndroidRecallSql(database.openHelper.writableDatabase))
+
+    suspend fun sharedContext(id: Uuid, messages: List<UIMessage>): String {
+        val missing = database.withTransaction { recall().missing() }
+        for (chat in missing) database.withTransaction {
+            if (conversationDAO.existsById(chat)) {
+                recall().replace(chat, loadMessageNodes(chat).mapNotNull { it.messages.getOrNull(it.selectIndex) })
+            }
+        }
+        return database.withTransaction { recall().context(id.toString(), messages) }
+    }
+
     suspend fun insertConversation(conversation: Conversation) {
         database.withTransaction {
             conversationDAO.insert(
                 conversationToConversationEntity(conversation)
             )
             saveMessageNodes(conversation.id.toString(), conversation.messageNodes)
+            recall().replace(conversation.id.toString(), conversation.currentMessages)
         }
         messageFtsManager.indexConversation(conversation)
     }
@@ -358,6 +373,7 @@ class ConversationRepository(
             // 删除旧的节点，插入新的节点
             messageNodeDAO.deleteByConversation(conversation.id.toString())
             saveMessageNodes(conversation.id.toString(), conversation.messageNodes)
+            recall().replace(conversation.id.toString(), conversation.currentMessages)
         }
         messageFtsManager.indexConversation(conversation)
     }

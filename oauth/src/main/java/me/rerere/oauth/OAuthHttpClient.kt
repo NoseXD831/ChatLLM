@@ -163,7 +163,7 @@ class OAuthHttpClient(
 
     fun buildAuthorizationUrl(request: AuthorizationRequest): String {
         val base = request.authorizationEndpoint.toHttpUrlOrNull()
-            ?: error("非法的授权端点: ${request.authorizationEndpoint}")
+            ?: error("Invalid authorization endpoint")
         return base.newBuilder()
             .addQueryParameter("response_type", "code")
             .addQueryParameter("client_id", request.clientId)
@@ -298,7 +298,7 @@ class OAuthHttpClient(
         executeRaw(request).use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code} for ${request.url}: ${body.take(300)}")
+                throw IOException("OAuth HTTP ${response.code}")
             }
             return body
         }
@@ -306,7 +306,7 @@ class OAuthHttpClient(
 
     private suspend fun executeRaw(request: Request): Response =
         suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newCall(request)
+            val call = httpClient.newBuilder().followRedirects(false).build().newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {

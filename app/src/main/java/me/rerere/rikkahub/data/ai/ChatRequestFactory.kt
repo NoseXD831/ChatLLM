@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.ai
 
 import android.content.Context
 import android.util.Log
+import me.rerere.rikkahub.data.ai.tools.forStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -81,6 +82,7 @@ class ChatRequestFactory(
     private val usageRecorder: UsageRecorder,
     private val chatToolFactory: ChatToolFactory,
     private val memoryRepository: MemoryRepository,
+    private val conversations: me.rerere.rikkahub.data.repository.ConversationRepository,
     templateTransformer: TemplateTransformer,
     workspaceRepository: WorkspaceRepository,
 ) {
@@ -230,6 +232,7 @@ class ChatRequestFactory(
         processingStatus: MutableStateFlow<String?> = MutableStateFlow(null),
     ): StepRequest {
         val assistant = turn.assistant
+        val stepTools = turn.tools.forStep(messages)
         val requestMessages = buildList {
             val system = buildString {
                 val effectiveSystemPrompt =
@@ -248,7 +251,7 @@ class ChatRequestFactory(
                     append(buildMemoryPrompt(turn.memories))
                 }
                 // 工具prompt
-                turn.tools.forEach { tool ->
+                stepTools.forEach { tool ->
                     appendLine()
                     append(tool.systemPrompt(turn.model, messages))
                 }
@@ -283,7 +286,10 @@ class ChatRequestFactory(
             },
             sessionId = turn.conversationId.toString(),
         )
-        return StepRequest(requestMessages, params)
+        val contextQuotes = if (turn.settings.shareChatContext && assistant.shareProfileContext) {
+            conversations.sharedContext(turn.conversationId, messages)
+        } else ""
+        return StepRequest(requestMessages.withRecall(contextQuotes), params.copy(tools = stepTools), stepTools.map { it.name }.toSet())
     }
 }
 

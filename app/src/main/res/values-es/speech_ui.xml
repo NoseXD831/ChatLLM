@@ -1,0 +1,35 @@
+<resources>
+  <string name="hotwords_hint">Palabra 1, palabra 2, palabra 3</string>
+  <string name="deepseek_key">Clave de API de DeepSeek</string>
+  <string name="asr_endpoint">Dirección {Base URL}/v1/tools/asr</string>
+  <string name="asr_quality">16 000 Hz son suficientes para reconocer la voz.</string>
+  <string name="asr_chunk">Intervalo de envío en segundos. Usa 0 para enviar al detener la grabación. Se divide en tramos de unos 110 segundos.</string>
+  <string name="step_key">Obtén una clave en platform.stepfun.com/interface-key</string>
+  <string name="step_hint">Obtén una clave de StepFun</string>
+  <string name="step_encoding">Codificación de audio (StepFun usa camelCase)</string>
+  <string name="step_rate">Velocidad (0,5–2,0, normal 1,0)</string>
+  <string name="step_volume">Volumen (0,1–2,0, normal 1,0)</string>
+  <string name="step_sample">Frecuencia de muestreo (Hz)</string>
+  <string name="step_instructions">Instrucciones opcionales solo para stepaudio-2.5-tts (máximo 200 caracteres)</string>
+  <string name="step_example">Por ejemplo, habla suave y despacio</string>
+  <string name="doubao_key">Introduce una clave de la consola de voz de Doubao.</string>
+  <string name="hide_provider_key">Ocultar clave</string>
+  <string name="show_provider_key">Mostrar clave</string>
+  <string name="speech_resource">ID de recurso</string>
+  <string name="speech_resource_help">Debe coincidir con el servicio y la voz. Por defecto se usa seed-tts-2.0.</string>
+  <string name="voice_identifier">ID de voz</string>
+  <string name="voice_identifier_help">ID de voz de la consola. Por defecto se usa VV.</string>
+  <string name="voice_speed_help">Usa −50 para la mitad de velocidad, 0 para la normal y 100 para el doble.</string>
+  <string name="tts_endpoint">Dirección {Base URL}/v1/tools/tts</string>
+  <string name="tts_automatic">El idioma se detecta automáticamente. La velocidad es fija.</string>
+  <string name="statistics_title">Estadísticas</string>
+  <string name="workspace_export_summary">Resultados de exportación</string>
+  <string name="project_export_count">Exportar (%d)</string>
+  <string name="file_source">Código fuente</string>
+  <string name="file_preview">Vista previa</string>
+  <string name="provider_info_image">Generación de imágenes y vídeos</string>
+  <string name="provider_info_rp">Servicio de juegos de rol</string>
+  <string name="provider_info_story">Modelos DeepSeek para rol y narración</string>
+  <string name="provider_info_openai">Gateway compatible con OpenAI</string>
+  <string name="provider_info_month">Suscripción mensual de chat</string>
+</resources>

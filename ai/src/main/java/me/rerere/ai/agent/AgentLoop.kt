@@ -31,6 +31,7 @@ internal class AgentLoop(
     private val events: FlowCollector<AgentEvent>,
 ) {
     private val history: List<UIMessage>
+    private var available = request.tools
 
     // 本轮的助手消息；新的一轮在第一次请求模型时才创建
     private var message: UIMessage?
@@ -89,7 +90,8 @@ internal class AgentLoop(
         appendPendingParts()
         val current = message
         val step = hooks.prepareStep(if (current == null) history else history + current)
-        val params = step.params.copy(tools = request.tools)
+        available = step.allowedToolNames?.let { names -> request.tools.filter { it.name in names } } ?: request.tools
+        val params = step.params.copy(tools = available)
         // 只带着追加内容创建的消息还没有模型 id
         val base = current?.let { it.copy(modelId = it.modelId ?: params.model.id) } ?: UIMessage(
             role = MessageRole.ASSISTANT,
@@ -220,7 +222,7 @@ internal class AgentLoop(
         errorOutput("[${e.javaClass.name}] ${e.message}\n${e.stackTraceToString()}")
     }
 
-    private fun findTool(name: String) = request.tools.find { it.name == name }
+    private fun findTool(name: String) = available.find { it.name == name }
 
     private suspend fun update(updated: UIMessage) {
         message = updated

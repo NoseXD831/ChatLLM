@@ -498,7 +498,7 @@ internal fun SearXNGOptions(
         OutlinedTextField(
             value = options.url,
             onValueChange = {
-                onUpdateOptions(options.copy(url = it))
+                onUpdateOptions(options.copy(url = it, username = "", password = ""))
             },
             modifier = Modifier.fillMaxWidth()
         )

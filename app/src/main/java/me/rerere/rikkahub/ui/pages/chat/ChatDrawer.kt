@@ -440,10 +440,10 @@ fun ChatDrawerContent(
 
                 DrawerAction(
                     icon = {
-                        Icon(HugeIcons.ChartColumn, "统计数据")
+                        Icon(HugeIcons.ChartColumn, androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.statistics_title))
                     },
                     label = {
-                        Text("统计数据")
+                        Text(androidx.compose.ui.res.stringResource(me.rerere.rikkahub.R.string.statistics_title))
                     },
                     onClick = {
                         navController.navigate(Screen.Stats)

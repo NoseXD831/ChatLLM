@@ -1,4 +1,5 @@
 package me.rerere.rikkahub.ui.pages.setting
+import me.rerere.rikkahub.AppLanguage
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,6 +78,15 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                val activity = androidx.activity.compose.LocalActivity.current
+                if (activity != null) CardGroup(title = { Text(stringResource(R.string.interface_language)) }) {
+                    listOf("" to R.string.language_auto, "es" to R.string.language_es, "en" to R.string.language_en).forEach { (code, label) ->
+                        item(onClick = { AppLanguage.select(activity, code); activity.recreate() },
+                            headlineContent = { Text((if (AppLanguage.choice(activity) == code) "✓  " else "") + stringResource(label)) })
+                    }
+                }
+            }
+            item {
                 var createNewConversationOnStart by rememberSharedPreferenceBoolean(
                     "create_new_conversation_on_start",
                     true
@@ -110,6 +120,12 @@ fun SettingPreferencesGeneralPage(vm: SettingVM = koinViewModel()) {
 
             item {
                 CardGroup {
+                    switchItem(
+                        checked = settings.shareChatContext,
+                        onCheckedChange = { vm.updateSettings { latest -> latest.copy(shareChatContext = it) } },
+                        headlineContent = { Text(stringResource(R.string.shared_context)) },
+                        supportingContent = { Text(stringResource(R.string.shared_context_detail)) },
+                    )
                     switchItem(
                         checked = settings.enableAutoCompress,
                         onCheckedChange = {

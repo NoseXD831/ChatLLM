@@ -1,0 +1,35 @@
+<resources>
+  <string name="hotwords_hint">Keyword 1, keyword 2, keyword 3</string>
+  <string name="deepseek_key">DeepSeek API key</string>
+  <string name="asr_endpoint">Endpoint {Base URL}/v1/tools/asr</string>
+  <string name="asr_quality">16,000 Hz is sufficient for speech recognition.</string>
+  <string name="asr_chunk">Upload interval in seconds. Use 0 to upload after recording. Segments are split after about 110 seconds.</string>
+  <string name="step_key">Get a key at platform.stepfun.com/interface-key</string>
+  <string name="step_hint">Get a StepFun key</string>
+  <string name="step_encoding">Audio encoding (StepFun uses camelCase)</string>
+  <string name="step_rate">Speed (0.5–2.0, normal 1.0)</string>
+  <string name="step_volume">Volume (0.1–2.0, normal 1.0)</string>
+  <string name="step_sample">Sample rate (Hz)</string>
+  <string name="step_instructions">Optional instructions for stepaudio-2.5-tts only (200 characters maximum)</string>
+  <string name="step_example">For example, speak softly and slowly</string>
+  <string name="doubao_key">Enter a key from the Doubao Speech console.</string>
+  <string name="hide_provider_key">Hide API key</string>
+  <string name="show_provider_key">Show API key</string>
+  <string name="speech_resource">Resource ID</string>
+  <string name="speech_resource_help">Match the active service and voice. Default seed-tts-2.0.</string>
+  <string name="voice_identifier">Voice ID</string>
+  <string name="voice_identifier_help">Voice ID from the console. Default VV.</string>
+  <string name="voice_speed_help">Use −50 for half speed, 0 for normal or 100 for double.</string>
+  <string name="tts_endpoint">Endpoint {Base URL}/v1/tools/tts</string>
+  <string name="tts_automatic">Language is detected automatically. Speed is fixed.</string>
+  <string name="statistics_title">Statistics</string>
+  <string name="workspace_export_summary">Export results</string>
+  <string name="project_export_count">Export (%d)</string>
+  <string name="file_source">Source</string>
+  <string name="file_preview">Preview</string>
+  <string name="provider_info_image">AI image and video generation</string>
+  <string name="provider_info_rp">Role-playing service</string>
+  <string name="provider_info_story">DeepSeek models for role-playing and stories</string>
+  <string name="provider_info_openai">OpenAI-compatible gateway</string>
+  <string name="provider_info_month">Monthly chat subscription</string>
+</resources>

@@ -77,6 +77,7 @@ import me.rerere.hugeicons.stroke.View
 import me.rerere.hugeicons.stroke.ViewOff
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.mcp.McpManager
+import me.rerere.rikkahub.data.ai.mcp.serverUrl
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.ai.mcp.McpTool
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -129,6 +130,8 @@ fun SettingMcpDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                                 enable = draft.commonOptions.enable,
                                 name = draft.commonOptions.name,
                                 headers = draft.commonOptions.headers,
+                                oauth = server.commonOptions.oauth.takeIf { server.serverUrl == draft.serverUrl },
+                                tools = if (server.serverUrl == draft.serverUrl) server.commonOptions.tools else emptyList(),
                             )
                         )
                     } else {
@@ -486,10 +489,11 @@ private fun McpCommonOptionsConfigure(
                     is McpServerConfig.StreamableHTTPServer -> config.url
                 },
                 onValueChange = { url ->
+                    val cleared = config.commonOptions.copy(headers = emptyList(), tools = emptyList(), oauth = null)
                     update(
                         when (config) {
-                            is McpServerConfig.SseTransportServer -> config.copy(url = url)
-                            is McpServerConfig.StreamableHTTPServer -> config.copy(url = url)
+                            is McpServerConfig.SseTransportServer -> config.copy(url = url, commonOptions = cleared)
+                            is McpServerConfig.StreamableHTTPServer -> config.copy(url = url, commonOptions = cleared)
                         }
                     )
                 },
@@ -721,7 +725,7 @@ private fun McpToolCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "启用",
+                        text = stringResource(R.string.enable_tool),
                         style = MaterialTheme.typography.labelSmall,
                     )
                     Switch(
