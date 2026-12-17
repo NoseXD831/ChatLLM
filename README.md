@@ -2,7 +2,7 @@
 
 ## Modelos locales para Android ARM64
 
-[Descargar APK de prueba](https://github.com/NoseXD831/ChatLLM/releases/download/local-arm64-1/ChatLLM-local-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+[Descargar APK de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-local-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
 
 En **Configuración → Proveedores → Modelos locales** puedes descargar Qwen3 para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
 
