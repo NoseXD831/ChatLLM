@@ -185,6 +185,7 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
+            androidx.compose.foundation.layout.Row { DeviceControl(vm); OllamaControl(vm) }
             // Search bar
             TextField(
                 value = searchQuery,

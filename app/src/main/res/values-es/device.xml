@@ -1,0 +1,10 @@
+<resources>
+<string name="device_title">Modelos locales</string>
+<string name="device_help">Chat de texto en CPU. Elige un modelo descargado en el chat para usarlo siempre. En modo automático se usa el respaldo sin Internet y el modelo cloud seleccionado al recuperar la conexión.</string>
+<string name="device_auto">Respaldo automático</string>
+<string name="device_ready">Listo</string>
+<string name="device_error">Falló la descarga. Revisa la conexión y el espacio disponible.</string>
+<string name="device_remove">¿Eliminar modelo?</string>
+<string name="device_arm">Requiere Android ARM64.</string>
+<string name="device_delete">Eliminar</string>
+</resources>

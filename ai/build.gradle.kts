@@ -14,6 +14,7 @@ android {
     }
 
     defaultConfig {
+        consumerProguardFiles("device.pro")
 //        externalNativeBuild {
 //            cmake {
 //                cppFlags += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")

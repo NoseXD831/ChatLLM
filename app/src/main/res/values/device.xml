@@ -1,0 +1,10 @@
+<resources>
+<string name="device_title">On device</string>
+<string name="device_help">Private text chat on CPU. Select a downloaded model in chat for local use. Automatic mode uses the chosen backup when offline and your selected cloud model when back online.</string>
+<string name="device_auto">Automatic backup</string>
+<string name="device_ready">Ready</string>
+<string name="device_error">Download failed. Check your connection and free space.</string>
+<string name="device_remove">Remove model?</string>
+<string name="device_arm">Requires Android ARM64.</string>
+<string name="device_delete">Delete</string>
+</resources>
