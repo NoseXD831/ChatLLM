@@ -73,6 +73,10 @@ import me.rerere.rikkahub.data.ai.mcp.McpCommonOptions
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.mcp.McpServerConfig
 import me.rerere.rikkahub.data.ai.mcp.McpStatus
+import me.rerere.rikkahub.data.ai.mcp.isGitHubMcp
+import me.rerere.rikkahub.data.ai.mcp.serverUrl
+import me.rerere.rikkahub.data.ai.mcp.githubClientIdValid
+import me.rerere.rikkahub.data.ai.mcp.GITHUB_VERIFY
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.ItemAction
 import me.rerere.rikkahub.ui.components.ui.ItemActionMenu
@@ -215,6 +219,35 @@ private fun McpServerItem(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var errorDetail by remember { mutableStateOf<McpStatus.Error?>(null) }
 
+    val github = isGitHubMcp(item.serverUrl)
+    val deviceCodes by mcpManager.deviceUserCodes.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var dialog by remember(item.id, item.serverUrl) { mutableStateOf(false) }
+    if (dialog) {
+        val context = LocalContext.current
+        var client by remember { mutableStateOf(item.commonOptions.oauth?.clientId.orEmpty()) }
+        var scopes by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { dialog = false },
+            title = { Text("GitHub OAuth") },
+            text = {
+                androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.github_device_hint))
+                    OutlinedTextField(value = client, onValueChange = { client = it.trim() },
+                        singleLine = true, label = { Text("Client ID") })
+                    OutlinedTextField(value = scopes, onValueChange = { scopes = it },
+                        singleLine = true, label = { Text(stringResource(R.string.github_scopes)) })
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = githubClientIdValid(client), onClick = {
+                    dialog = false
+                    mcpManager.startAuthorization(item, context, client, scopes.trim())
+                }) { Text(stringResource(R.string.oauth_start)) }
+            },
+            dismissButton = { TextButton(onClick = { dialog = false }) { Text(stringResource(R.string.oauth_cancel)) } }
+        )
+    }
     errorDetail?.let { error ->
         val context = LocalContext.current
         val fullText = error.detail ?: error.message
@@ -328,7 +361,8 @@ private fun McpServerItem(
                         modifier = Modifier.clickable { errorDetail = error },
                     )
                 }
-                if (status == McpStatus.NeedsAuthorization) {
+                if ((status == McpStatus.NeedsAuthorization || (status is McpStatus.Error && github)) &&
+                    item.commonOptions.headers.none { it.first.equals("Authorization", true) }) {
                     val context = LocalContext.current
                     Text(
                         text = stringResource(R.string.oauth_needed),
@@ -336,14 +370,25 @@ private fun McpServerItem(
                         color = MaterialTheme.colorScheme.error,
                     )
                     Button(
-                        onClick = { mcpManager.startAuthorization(item, context) },
+                        onClick = { if (github) dialog = true else mcpManager.startAuthorization(item, context) },
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     ) {
                         Text(stringResource(R.string.oauth_start))
                     }
                 }
+                if (item.commonOptions.oauth != null && status != McpStatus.Authorizing) {
+                    TextButton(onClick = { scope.launch { mcpManager.clearAuthorization(item) } }) {
+                        Text(stringResource(R.string.auth_forget))
+                    }
+                }
                 if (status == McpStatus.Authorizing) {
-                    Text(
+                    val code = deviceCodes[item.id]
+                    if (github && code != null) {
+                        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                        Text(stringResource(R.string.github_enter_code))
+                        SelectionContainer { Text(code, style = MaterialTheme.typography.titleLarge) }
+                        Button(onClick = { uri.openUri(GITHUB_VERIFY) }) { Text("github.com/login/device") }
+                    } else Text(
                         text = stringResource(R.string.oauth_browser),
                         style = MaterialTheme.typography.labelSmall,
                     )

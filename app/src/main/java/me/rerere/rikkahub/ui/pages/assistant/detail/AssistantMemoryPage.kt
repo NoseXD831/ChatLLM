@@ -167,6 +167,8 @@ private fun MemorySettingsTab(
     assistant: Assistant,
     onUpdateAssistant: (Assistant) -> Unit,
 ) {
+    val store = org.koin.compose.koinInject<me.rerere.rikkahub.data.datastore.SettingsStore>()
+    val profile by store.settingsFlow.collectAsStateWithLifecycle()
     var showTimeReminderIntervalDialog by remember(assistant.id) { mutableStateOf(false) }
     var timeReminderIntervalInput by remember(assistant.id) { mutableStateOf("") }
 
@@ -216,6 +218,17 @@ private fun MemorySettingsTab(
     ) {
         CardGroup {
             switchItem(
+                checked = profile.shareChatContext && assistant.shareProfileContext,
+                enabled = profile.shareChatContext,
+                onCheckedChange = { onUpdateAssistant(assistant.copy(shareProfileContext = it)) },
+                headlineContent = { Text(stringResource(R.string.automatic_recall)) },
+                supportingContent = {
+                    Text(stringResource(if (profile.shareChatContext) R.string.shared_context_detail else R.string.recall_off))
+                },
+            )
+        }
+        CardGroup {
+            switchItem(
                 checked = assistant.enableMemory,
                 onCheckedChange = {
                     onUpdateAssistant(
@@ -224,8 +237,8 @@ private fun MemorySettingsTab(
                         )
                     )
                 },
-                supportingContent = { Text(stringResource(R.string.assistant_page_memory_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_memory)) },
+                supportingContent = { Text(stringResource(R.string.memory_files_hint)) },
+                headlineContent = { Text(stringResource(R.string.memory_files_label)) },
             )
             switchItem(
                 checked = assistant.useGlobalMemory,

@@ -266,10 +266,13 @@ class OAuthHttpClient(
             val (code, body) = withContext(Dispatchers.IO) {
                 executeRaw(httpRequest).use { it.code to it.body.string() }
             }
-            if (code in 200..299) return json.decodeFromString(TokenResponse.serializer(), body)
+            // GitHub also returns RFC 8628 errors with HTTP 200.
             val error = runCatching {
                 json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()
+            if (error == null && code in 200..299) {
+                return json.decodeFromString(TokenResponse.serializer(), body)
+            }
             when (error) {
                 "authorization_pending" -> {}
                 "slow_down" -> interval += 5

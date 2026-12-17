@@ -1,6 +1,11 @@
 package me.rerere.rikkahub.data.ai.mcp
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import me.rerere.rikkahub.R
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,34 +51,53 @@ internal class McpOAuthCoordinator(
     private val authorizationJobs = ConcurrentHashMap<Uuid, Job>()
     private val refreshLocks = ConcurrentHashMap<Uuid, Mutex>()
 
-    fun startAuthorization(config: McpServerConfig, context: Context) {
+    val userCodes = MutableStateFlow<Map<Uuid, String>>(emptyMap())
+
+    fun startAuthorization(config: McpServerConfig, context: Context, clientId: String = "", scope: String = "") {
         authorizationJobs.remove(config.id)?.cancel()
+        userCodes.update { it - config.id }
         val job = appScope.launch {
             updateStatus(config.id, McpStatus.Authorizing)
             try {
-                authorize(config, context.applicationContext)
+                if (isGitHubMcp(config.serverUrl)) authorizeGitHub(config, clientId, scope)
+                else authorize(config, context.applicationContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "OAuth authorization failed for ${config.commonOptions.name}")
-                updateStatus(config.id, McpStatus.Error.from(IllegalStateException("OAuth authorization failed"), fallbackMessage = "OAuth authorization failed"))
+                currentCoroutineContext().ensureActive()
+                val message = when {
+                    e is OAuthHttpClient.DeviceAuthorizationException && e.error == "expired_token" -> R.string.device_expired
+                    e is OAuthHttpClient.DeviceAuthorizationException && e.error == "access_denied" -> R.string.device_denied
+                    e is java.net.UnknownHostException || e is java.net.SocketTimeoutException -> R.string.auth_network
+                    isGitHubMcp(config.serverUrl) -> R.string.github_auth_failed
+                    e.message == "Dynamic registration unsupported and no client ID configured" -> R.string.auth_registration
+                    e.message == "No authorization server metadata" -> R.string.auth_discovery
+                    else -> R.string.auth_generic_failure
+                }
+                updateStatus(config.id, McpStatus.Error(context.getString(message)))
             }
         }
         authorizationJobs[config.id] = job
-        job.invokeOnCompletion { authorizationJobs.remove(config.id, job) }
+        job.invokeOnCompletion {
+            if (authorizationJobs.remove(config.id, job)) userCodes.update { it - config.id }
+        }
     }
 
     fun cancelAuthorization(configId: Uuid) {
         authorizationJobs.remove(configId)?.cancel()
+        userCodes.update { it - configId }
         updateStatus(configId, McpStatus.NeedsAuthorization)
     }
 
     fun forget(configId: Uuid) {
         authorizationJobs.remove(configId)?.cancel()
+        userCodes.update { it - configId }
         refreshLocks.remove(configId)
     }
 
     suspend fun clearAuthorization(config: McpServerConfig): McpServerConfig {
+        forget(config.id)
         persistOAuthState(config, null)
         return settingsStore.settingsFlow.value.mcpServers.find { it.id == config.id }
             ?: config.clone(commonOptions = config.commonOptions.copy(oauth = null))
@@ -127,6 +151,7 @@ internal class McpOAuthCoordinator(
         if (config.commonOptions.headers.any { it.first.equals("Authorization", ignoreCase = true) }) {
             return false
         }
+        if (isGitHubMcp(config.serverUrl) && looksUnauthorized(error)) return true
         return runCatching {
             val issuer = runCatching { discoveryClient.discoverProtectedResource(config.serverUrl) }
                 .getOrNull()?.authorizationServers?.firstOrNull()
@@ -140,6 +165,34 @@ internal class McpOAuthCoordinator(
                 Log.i(TAG, "OAuth probe failed for ${config.commonOptions.name}")
             }
             .isSuccess
+    }
+
+    private suspend fun authorizeGitHub(config: McpServerConfig, clientId: String, scope: String) {
+        require(githubClientIdValid(clientId))
+        require(config.commonOptions.headers.none { it.first.equals("Authorization", true) })
+        val resource = discoveryClient.discoverProtectedResource(GITHUB_RESOURCE)
+        require(resource.resource == GITHUB_RESOURCE && GITHUB_ISSUER in resource.authorizationServers)
+        require(scope.isBlank() || scope.split(" ").all { it in resource.scopesSupported.orEmpty() })
+        val metadata = discoveryClient.discoverAuthorizationServer(GITHUB_ISSUER)
+        require(verifiedGitHubEndpoints(metadata))
+        val challenge = oauthClient.requestDeviceAuthorization(
+            OAuthHttpClient.DeviceAuthorizationRequest(requireNotNull(metadata.deviceEndpoint), clientId, scope)
+        )
+        require(challenge.verificationUri.trimEnd('/') == GITHUB_VERIFY)
+        require(challenge.userCode.matches(Regex("[A-Za-z0-9-]{4,20}")))
+        currentCoroutineContext().ensureActive()
+        userCodes.update { it + (config.id to challenge.userCode) }
+        val token = oauthClient.awaitDeviceToken(
+            OAuthHttpClient.DeviceTokenRequest(requireNotNull(metadata.tokenEndpoint), clientId, challenge.deviceCode),
+            challenge
+        )
+        currentCoroutineContext().ensureActive()
+        require(token.accessToken.isNotBlank() && token.tokenType.equals("bearer", true))
+        persistOAuthState(config, McpOAuthState(
+            enabled = true, clientId = clientId, tokenEndpoint = metadata.tokenEndpoint,
+            scope = token.scope ?: scope, accessToken = token.accessToken,
+            expiresAt = computeExpiry(token.expiresIn)
+        ))
     }
 
     private suspend fun authorize(config: McpServerConfig, context: Context) = withContext(Dispatchers.IO) {

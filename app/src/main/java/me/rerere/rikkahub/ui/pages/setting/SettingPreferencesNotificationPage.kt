@@ -149,6 +149,15 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
             item {
                 CardGroup(title = { Text(stringResource(R.string.setting_page_preferences_notification_background_generation)) }) {
                     switchItem(
+                        checked = displaySetting.notifyToolApprovals && permissionState.allPermissionsGranted,
+                        onCheckedChange = {
+                            if (it && !permissionState.allPermissionsGranted) permissionState.requestPermissions()
+                            updateDisplaySetting(displaySetting.copy(notifyToolApprovals = it))
+                        },
+                        headlineContent = { Text(stringResource(R.string.permission_notices)) },
+                        supportingContent = { Text(stringResource(R.string.permission_notice_hint)) },
+                    )
+                    switchItem(
                         checked = displaySetting.enableNotificationOnMessageGeneration,
                         onCheckedChange = {
                             if (it && !permissionState.allPermissionsGranted) {
@@ -156,10 +165,15 @@ fun SettingPreferencesNotificationPage(vm: SettingVM = koinViewModel()) {
                             }
                             updateDisplaySetting(displaySetting.copy(enableNotificationOnMessageGeneration = it))
                         },
-                        supportingContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated_desc)) },
-                        headlineContent = { Text(stringResource(R.string.setting_display_page_notification_message_generated)) },
+                        supportingContent = { Text(stringResource(R.string.ready_notice_detail)) },
+                        headlineContent = { Text(stringResource(R.string.ready_notice)) },
                     )
                     if (displaySetting.enableNotificationOnMessageGeneration) {
+                        switchItem(
+                            checked = displaySetting.notifyWhileOpen,
+                            onCheckedChange = { updateDisplaySetting(displaySetting.copy(notifyWhileOpen = it)) },
+                            headlineContent = { Text(stringResource(R.string.ready_open)) },
+                        )
                         switchItem(
                             checked = displaySetting.enableLiveUpdateNotification,
                             onCheckedChange = {

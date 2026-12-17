@@ -178,6 +178,7 @@
         android:value="androidx.startup"
         tools:node="remove" />
     </provider>
+    <receiver android:name=".service.ToolApprovalReceiver" android:exported="false" />
   </application>
 
 </manifest>

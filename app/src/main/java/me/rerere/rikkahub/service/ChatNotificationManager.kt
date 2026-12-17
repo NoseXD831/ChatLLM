@@ -85,23 +85,16 @@ class ChatNotificationManager(
     private fun handleGenerationEnded(event: AppEvent.ChatGenerationEnded) {
         cancelLiveUpdateNotification(event.conversationId)
 
-        val contentPreview = event.contentPreview ?: return
-        if (isForeground.value) return
-        if (!settingsStore.settingsFlow.value.displaySetting.enableNotificationOnMessageGeneration) return
-        sendGenerationDoneNotification(event.conversationId, event.senderName, contentPreview)
-    }
-
-    private fun sendGenerationDoneNotification(
-        conversationId: Uuid,
-        senderName: String,
-        contentPreview: String
-    ) {
+        val display = settingsStore.settingsFlow.value.displaySetting
+        if (!event.completed || !display.enableNotificationOnMessageGeneration) return
+        if (isForeground.value && !display.notifyWhileOpen) return
+        val conversationId = event.conversationId
         context.sendNotification(
             channelId = CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID,
-            notificationId = 1
+            notificationId = conversationId.hashCode() or Int.MIN_VALUE
         ) {
-            title = senderName
-            content = contentPreview
+            title = event.senderName
+            content = context.getString(R.string.ready_message)
             autoCancel = true
             useDefaults = true
             category = NotificationCompat.CATEGORY_MESSAGE

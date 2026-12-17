@@ -1,6 +1,6 @@
 <resources>
   <string name="shared_context">Memoria entre conversaciones</string>
-  <string name="shared_context_detail">Comparte citas relevantes con el proveedor elegido. Al desactivar se conserva el índice local.</string>
+  <string name="shared_context_detail">Recupera fragmentos de otros chats de forma local y envía los relevantes al proveedor al responder. Puedes desactivarlo sin borrar los chats.</string>
   <string name="review_tools">Confirmar herramientas externas</string>
   <string name="review_tools_detail">Revisa cada operación del espacio de trabajo, MCP y web. Al desactivar se mantienen los permisos de cada herramienta.</string>
   <string name="native_ticket">Ticket de un solo uso</string>
@@ -76,4 +76,39 @@
   <string name="agent_collaboration">Consultar a otros asistentes</string>
   <string name="agent_collaboration_help">Ambos deben activar esta opción y compartir espacio. Revisa cada mensaje antes de enviarlo al otro proveedor.</string>
   <string name="agent_specialty">Especialidad</string>
+  <string name="task_permissions">Permisos de tareas</string>
+  <string name="task_none">Ningún permiso</string>
+  <string name="task_none_hint">Conversar sin ejecutar herramientas.</string>
+  <string name="task_ask">Preguntarme</string>
+  <string name="task_ask_hint">Confirmar cada operación de las herramientas.</string>
+  <string name="task_all">Todos los permisos</string>
+  <string name="task_all_hint">Ejecutar sin preguntar las herramientas habilitadas, incluidos comandos y cambios en archivos. Las tareas programadas y delegadas siguen pidiendo autorización.</string>
+  <string name="task_legacy">Se conservan tus ajustes anteriores por herramienta hasta que elijas un modo.</string>
+  <string name="ready_notice">Avisar al terminar una respuesta</string>
+  <string name="ready_notice_detail">Toca la notificación para abrir la conversación. El contenido de la respuesta queda oculto.</string>
+  <string name="ready_open">Avisar también con ChatLLM abierto</string>
+  <string name="ready_message">Respuesta lista. Toca para abrir el chat.</string>
+  <string name="device_expired">El código caducó. Vuelve a iniciar la autorización.</string>
+  <string name="device_denied">GitHub rechazó el acceso.</string>
+  <string name="auth_network">No se pudo contactar con el servidor de autorización. Revisa la conexión.</string>
+  <string name="github_auth_failed">Comprueba el Client ID, los permisos solicitados y Enable Device Flow en tu OAuth App de GitHub.</string>
+  <string name="auth_registration">El proveedor requiere un cliente registrado y no admite el registro automático.</string>
+  <string name="auth_discovery">No se pudieron obtener los metadatos del servidor OAuth.</string>
+  <string name="auth_generic_failure">OAuth falló. Comprueba la URL y el retorno desde el navegador.</string>
+  <string name="github_device_hint">Usa tu propia OAuth App de GitHub con Enable Device Flow activado. Introduce solo el Client ID público. Deja los permisos vacíos para datos públicos. Solicita solo los necesarios.</string>
+  <string name="github_scopes">Permisos opcionales separados por espacios</string>
+  <string name="github_enter_code">Escribe este código solo en GitHub para autorizar ChatLLM.</string>
+  <string name="auth_forget">Borrar credenciales OAuth locales</string>
+  <string name="rename_conversation">Cambiar nombre del chat</string>
+  <string name="rename_failed">No se pudo guardar el nombre. Vuelve a intentarlo.</string>
+  <string name="automatic_recall">Memoria automática entre chats</string>
+  <string name="recall_off">Activa Memoria entre conversaciones en Configuración → Preferencias → General.</string>
+  <string name="memory_files_label">Archivos de memoria del asistente</string>
+  <string name="memory_files_hint">Opcional. El modelo administra notas mediante herramientas. La organización automática puede consumir solicitudes adicionales.</string>
+  <string name="permission_notices">Solicitudes de permiso</string>
+  <string name="permission_notice_hint">Aprueba o rechaza cada herramienta desde la barra de notificaciones con el teléfono desbloqueado.</string>
+  <string name="permission_requested">%1$s quiere ejecutar una herramienta</string>
+  <string name="permission_review">%1$s · Toca para ver los detalles</string>
+  <string name="permission_yes">✓ Aprobar</string>
+  <string name="permission_no">✕ Rechazar</string>
 </resources>

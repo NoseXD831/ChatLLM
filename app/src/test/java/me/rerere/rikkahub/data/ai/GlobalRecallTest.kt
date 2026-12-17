@@ -123,4 +123,66 @@ class GlobalRecallTest {
         sql.execute("DELETE FROM ConversationEntity WHERE id='1'")
         assertTrue(sql.rows("SELECT * FROM recall_fact").isEmpty())
     }
+
+    @Test fun previousQuestionsAndWorkAfterRestart() {
+        val prompt = UIMessage.user("¿Puedes preparar una tabla para el inventario de mi tienda?")
+        val reply = UIMessage.assistant("Propuse tres columnas: producto, cantidad y coste.")
+        session { memory, _ -> memory.replace("1", listOf(prompt, reply)) }
+        session { memory, _ ->
+            val query = listOf(UIMessage.user("¿Qué te pedí en el otro chat?"))
+            val result = memory.context("2", query)
+            assertTrue(result.contains("inventario"))
+            assertTrue(result.contains("user_question"))
+            assertTrue(result.contains("assistant_reply"))
+            assertTrue(result.contains("coste"))
+            assertFalse(query.toString().contains("coste"))
+            assertTrue(memory.context("2", listOf(UIMessage.user("¿Cómo quedó el inventario?"))).contains("coste"))
+        }
+    }
+
+    @Test fun renamedChatAfterRestart() {
+        session { memory, sql ->
+            memory.replace("1", listOf(statement))
+            sql.execute("UPDATE ConversationEntity SET title=? WHERE id=?", "Plan de ventas", "1")
+            sql.execute("INSERT INTO ConversationEntity VALUES ('3',3,'Otro')")
+            memory.replace("3", listOf(UIMessage.user("El proyecto nuevo se llama Aurora")))
+        }
+        session { memory, _ ->
+            val result = memory.context("2", listOf(UIMessage.user("¿Qué hicimos en el chat «Plan de ventas»?")))
+            assertTrue(result.contains("Nébula"))
+            assertTrue(result.contains("Plan de ventas"))
+            assertFalse(result.contains("Aurora"))
+            assertFalse(result.contains("Chat 1"))
+        }
+    }
+
+    @Test fun automaticUpgradePreservesOriginalAndReindexesOnce() {
+        DriverManager.getConnection("jdbc:sqlite:${dir.root}/profile.db").use { db ->
+            Jdbc(db).execute("CREATE TABLE recall_source(chat TEXT PRIMARY KEY)")
+            Jdbc(db).execute("INSERT INTO recall_source VALUES ('1')")
+        }
+        session { memory, sql ->
+            assertTrue("1" in memory.missing())
+            assertEquals("1", sql.rows("SELECT chat FROM recall_source").single().single())
+            memory.replace("1", listOf(statement))
+        }
+        session { memory, _ ->
+            assertFalse("1" in memory.missing())
+            assertTrue(memory.context("2", listOf(question)).contains("Nébula"))
+        }
+    }
+
+    @Test fun protectCredentialsAndSkipAutomatedReplies() = session { memory, _ ->
+        memory.replace("1", listOf(
+            UIMessage.user("¿Puedes mirar https://example.com/privado y revisar el presupuesto?"),
+            UIMessage.assistant("El presupuesto incluye la compra de materiales."),
+            UIMessage.user("Mi password es ejemplo"),
+            UIMessage.assistant("El presupuesto incluía ejemplo"),
+            statement.copy(isAutomatedTask = true), UIMessage.assistant("El presupuesto delegado")))
+        val result = memory.context("2", listOf(UIMessage.user("¿Cuál era el presupuesto?")))
+        assertTrue(result.contains("materiales"))
+        assertFalse(result.contains("privado"))
+        assertFalse(result.contains("ejemplo"))
+        assertFalse(result.contains("delegado"))
+    }
 }

@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.uuid.Uuid
 
 @Serializable
+enum class TaskPermission { NONE, ASK, ALL }
+
+@Serializable
 data class Assistant(
     val id: Uuid = Uuid.random(),
     val chatModelId: Uuid? = null, // 如果为null, 使用全局默认模型
@@ -36,7 +39,8 @@ data class Assistant(
     val allowMcpCalls: Boolean = true,
     val allowDocumentSearch: Boolean = true,
     val allowExternalSearch: Boolean = true,
-    val confirmExternalTools: Boolean = true,
+    val confirmExternalTools: Boolean = true, // Retain old per-tool preferences until explicitly changed.
+    val taskPermission: TaskPermission? = null,
     val enableMemory: Boolean = false,
     val useGlobalMemory: Boolean = false, // 使用全局共享记忆而非助手隔离记忆
     val autoConsolidateMemory: Boolean = true, // 对话停下来后在后台自动整理记忆; 关闭后只能手动整理

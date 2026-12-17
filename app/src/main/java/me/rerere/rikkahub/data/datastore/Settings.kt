@@ -181,6 +181,8 @@ data class DisplaySetting(
     val enableMessageGenerationHapticEffect: Boolean = false,
     val skipCropImage: Boolean = true,
     val enableNotificationOnMessageGeneration: Boolean = false,
+    val notifyToolApprovals: Boolean = true,
+    val notifyWhileOpen: Boolean = true,
     val enableLiveUpdateNotification: Boolean = false,
     val enableFloatingChatWindow: Boolean = false,
     val codeBlockAutoWrap: Boolean = false,

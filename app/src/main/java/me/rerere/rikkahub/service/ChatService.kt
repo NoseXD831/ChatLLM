@@ -664,12 +664,23 @@ class ChatService(
 
     // ---- 处理工具调用审批 ----
 
+    private fun refreshApprovalNotice(session: ConversationSession) {
+        val chat = session.state.value
+        val settings = settingsStore.settingsFlow.value
+        runCatching {
+            ToolApprovalNotice.update(context, chat, settings.getAssistantOf(chat).name,
+                settings.displaySetting.notifyToolApprovals)
+        }.onFailure { Log.w(TAG, "Could not update tool approval notification") }
+    }
+
     fun handleToolApproval(
         conversationId: Uuid,
         toolCallId: String,
         approved: Boolean,
         reason: String = "",
         answer: String? = null,
+        notificationHash: String? = null,
+        recorded: CompletableDeferred<Unit>? = null,
     ) {
         val session = sessionManager.getOrCreate(conversationId)
         synchronized(session) {
@@ -692,9 +703,19 @@ class ChatService(
                             else -> ToolApprovalState.Denied(reason)
                         }
 
-                        val updated = session.tryUpdate { it.withToolApproval(toolCallId, newApprovalState) }
-                            ?: return@afterPreviousGeneration
-                        session.flush()
+                        val enabled = settingsStore.awaitLoaded().displaySetting.notifyToolApprovals
+                        val updated = session.tryUpdate { chat ->
+                            if (notificationHash != null) {
+                                val pending = chat.nextApproval()
+                                if (!enabled || pending == null || pending.fingerprint != notificationHash ||
+                                    pending.callId != toolCallId) return@tryUpdate null
+                            }
+                            chat.withToolApproval(toolCallId, newApprovalState)
+                        }
+                        if (updated != null) session.flush()
+                        refreshApprovalNotice(session)
+                        recorded?.complete(Unit)
+                        if (updated == null) return@afterPreviousGeneration
 
                         // Only continue generation when all pending tools are handled
                         if (!updated.isAwaitingToolApproval) {
@@ -708,6 +729,7 @@ class ChatService(
                 }
             }
 
+            if (recorded != null) job.invokeOnCompletion { recorded.complete(Unit) }
             session.setJob(job, cancelPrevious = false)
         }
     }
@@ -823,17 +845,18 @@ class ChatService(
                     session.replyMessageId.value = target.continuedMessageId
                 }
             } finally {
+                val completed = shouldNotifyCompletion(finishReason, currentCoroutineContext().isActive)
                 withContext(NonCancellable) {
                     session.processingStatus.value = null
                     // 可能被取消了，或者意外结束，兜底保存
-                    val finished = session.finishGeneration()
+                    session.finishGeneration()
+                    if (finishReason is AgentFinishReason.AwaitingApproval) refreshApprovalNotice(session)
                     // 生成结束：取消 Live Update 通知，后台时发送完成通知
                     appEventBus.emit(
                         AppEvent.ChatGenerationEnded(
                             conversationId = conversationId,
                             senderName = senderName,
-                            contentPreview = finished.currentMessages.lastOrNull()
-                                ?.toText()?.take(50)?.trim() ?: "",
+                            completed = completed,
                         )
                     )
                 }
@@ -848,7 +871,7 @@ class ChatService(
             }
             return TurnResult.Finished(reason)
         } catch (e: CancellationException) {
-            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
+            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, completed = false))
             throw e
         } catch (e: InvalidMcpServerNamesException) {
             session.inbox.pause()
@@ -861,7 +884,7 @@ class ChatService(
             return TurnResult.Failed
         } catch (e: Exception) {
             // 兜底取消 Live Update 通知（生成开始前失败时上面的 finally 不会执行）
-            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
+            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, completed = false))
             session.inbox.pause()
             e.printStackTrace()
             addError(e, conversationId, title = context.getString(R.string.error_title_generation))
@@ -872,7 +895,7 @@ class ChatService(
             // 组装请求体时一次性分配上百 MB（多张大图的 base64）会 OOM。它不是 Exception，
             // 不接住就只会落到 AppScope 打日志，界面看不到任何错误 (#2365)。
             // 抛出后那块大分配已随栈展开释放，可以继续运行
-            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, null))
+            appEventBus.tryEmit(AppEvent.ChatGenerationEnded(conversationId, senderName, completed = false))
             session.inbox.pause()
             Log.e(TAG, "runTurn: out of memory", e)
             Logging.log(TAG, "runTurn: $e")
@@ -939,6 +962,7 @@ class ChatService(
 
     private suspend fun finishInterruptedPendingTools(session: ConversationSession) {
         session.tryUpdate { it.cancelInterruptedTools() }
+        ToolApprovalNotice.clear(context, session.id)
         session.flush()
     }
 
@@ -962,8 +986,10 @@ class ChatService(
                 // 只写标题这一列：这时可能已经在生成下一轮，不能把还没生成完的内容一起落库。
                 // 生成期间会话被删除的话不写入
                 session.updateMetadata(
-                    transform = { it.copy(title = title) },
-                    persist = { conversationRepo.updateTitle(conversationId, title) },
+                    transform = { current ->
+                        if (current.title == conversation.title) current.copy(title = title) else current
+                    },
+                    persist = { updated -> conversationRepo.updateTitle(conversationId, updated.title) },
                     expectedIncarnation = incarnation,
                 )
             }.onFailure {
@@ -1433,6 +1459,7 @@ class ChatService(
             previous?.let { filesManager.deleteChatFiles(it.files) }
         }
         sessionManager.removeIfIdle(session)
+        ToolApprovalNotice.clear(context, conversationId)
         draftStore.discard(conversationId)
         _conversationDeletedFlow.emit(conversationId)
         // 后台命令随会话一起终止, 撤销删除也不会恢复; 终止要等宽限期, 不阻塞删除

@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.rikkahub.ui.pages.chat.rememberRenameChat
+import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Cancel01
 import me.rerere.hugeicons.stroke.CheckList
 import me.rerere.hugeicons.stroke.Delete01
@@ -278,6 +280,7 @@ private fun ConversationItem(
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
 ) {
+    val rename = rememberRenameChat(conversation)
     val shape = RoundedCornerShape(25)
     Surface(
         tonalElevation = 2.dp,
@@ -321,7 +324,10 @@ private fun ConversationItem(
             trailingContent = {
                 if (selected != null) {
                     Checkbox(checked = selected, onCheckedChange = null)
-                } else {
+                } else Row {
+                    IconButton(onClick = rename) {
+                        Icon(HugeIcons.PencilEdit01, stringResource(R.string.rename_conversation))
+                    }
                     IconButton(
                         onClick = onTogglePin
                     ) {

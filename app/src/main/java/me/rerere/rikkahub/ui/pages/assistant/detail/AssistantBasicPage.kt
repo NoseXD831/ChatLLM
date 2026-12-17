@@ -48,6 +48,8 @@ import me.rerere.rikkahub.ui.components.ai.ReasoningButton
 import me.rerere.rikkahub.ui.components.ai.rememberModelListState
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.data.ai.tools.effectivePermission
+import me.rerere.rikkahub.data.model.TaskPermission
 import me.rerere.rikkahub.ui.components.ui.TagsInput
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
 import me.rerere.rikkahub.ui.components.ui.switchItem
@@ -155,6 +157,28 @@ internal fun AssistantBasicContent(
             )
         }
 
+        CardGroup(title = { Text(stringResource(R.string.task_permissions)) }) {
+            if (assistant.effectivePermission == null) {
+                item(headlineContent = { Text(stringResource(R.string.task_legacy)) })
+            }
+            TaskPermission.entries.forEach { mode ->
+                val (label, hint) = when (mode) {
+                    TaskPermission.NONE -> R.string.task_none to R.string.task_none_hint
+                    TaskPermission.ASK -> R.string.task_ask to R.string.task_ask_hint
+                    TaskPermission.ALL -> R.string.task_all to R.string.task_all_hint
+                }
+                item(
+                    onClick = { onUpdate(assistant.copy(taskPermission = mode)) },
+                    leadingContent = {
+                        androidx.compose.material3.RadioButton(
+                            selected = assistant.effectivePermission == mode, onClick = null
+                        )
+                    },
+                    headlineContent = { Text(stringResource(label)) },
+                    supportingContent = { Text(stringResource(hint)) },
+                )
+            }
+        }
         ProjectControls(assistant)
         CardGroup {
             formItem(
@@ -236,10 +260,6 @@ internal fun AssistantBasicContent(
             switchItem(checked = assistant.shareProfileContext,
                 onCheckedChange = { onUpdate(assistant.copy(shareProfileContext = it)) },
                 headlineContent = { Text(stringResource(R.string.shared_context)) })
-            switchItem(checked = assistant.confirmExternalTools,
-                onCheckedChange = { onUpdate(assistant.copy(confirmExternalTools = it)) },
-                headlineContent = { Text(stringResource(R.string.review_tools)) },
-                supportingContent = { Text(stringResource(R.string.review_tools_detail)) })
             switchItem(
                 checked = assistant.useAssistantAvatar,
                 onCheckedChange = {

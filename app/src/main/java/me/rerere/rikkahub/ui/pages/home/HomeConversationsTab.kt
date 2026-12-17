@@ -46,6 +46,8 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.rikkahub.ui.pages.chat.rememberRenameChat
+import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.BubbleChat
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Pin
@@ -178,6 +180,7 @@ private fun ConversationRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val rename = rememberRenameChat(conversation)
     var showMenu by remember { mutableStateOf(false) }
     val assistant = settings.getAssistantById(conversation.assistantId)
     val assistantName = assistant?.name?.ifBlank { null }
@@ -257,6 +260,7 @@ private fun ConversationRow(
 
         ConversationMenu(
             expanded = showMenu,
+            onRename = rename,
             pinned = conversation.isPinned,
             onDismiss = { showMenu = false },
             onTogglePinned = onTogglePinned,
@@ -268,6 +272,7 @@ private fun ConversationRow(
 
 @Composable
 private fun ConversationMenu(
+    onRename: () -> Unit,
     expanded: Boolean,
     pinned: Boolean,
     onDismiss: () -> Unit,
@@ -280,16 +285,22 @@ private fun ConversationMenu(
             DropdownMenuItem(
                 text = { Text(stringResource(if (pinned) R.string.unpin_chat else R.string.pin_chat)) },
                 leadingIcon = { Icon(if (pinned) HugeIcons.PinOff else HugeIcons.Pin, null) },
-                shape = MenuDefaults.itemShape(index = 0, count = 2).shape,
+                shape = MenuDefaults.itemShape(index = 0, count = 3).shape,
                 onClick = {
                     onDismiss()
                     onTogglePinned()
                 },
             )
             DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename_conversation)) },
+                leadingIcon = { Icon(HugeIcons.PencilEdit01, null) },
+                shape = MenuDefaults.itemShape(index = 1, count = 3).shape,
+                onClick = { onDismiss(); onRename() }
+            )
+            DropdownMenuItem(
                 text = { Text(stringResource(R.string.chat_page_regenerate_title)) },
                 leadingIcon = { Icon(HugeIcons.Refresh01, null) },
-                shape = MenuDefaults.itemShape(index = 1, count = 2).shape,
+                shape = MenuDefaults.itemShape(index = 2, count = 3).shape,
                 onClick = {
                     onDismiss()
                     onRegenerateTitle()

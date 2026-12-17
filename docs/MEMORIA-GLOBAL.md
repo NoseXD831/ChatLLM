@@ -6,7 +6,13 @@ ChatLLM usa la base de datos local del perfil Android. La aplicación actual tie
 
 En Configuración → Preferencias → General, **Memoria entre conversaciones** controla el envío de citas al proveedor elegido. Está activada inicialmente. Si cambias de proveedor, puede recibir fragmentos de conversaciones mantenidas con otro. Desactivar el envío conserva el índice local y las memorias originales de RikkaHub se siguen rigiendo por sus propios ajustes. Editar o borrar una conversación actualiza el índice. No se pueden retirar mensajes que ya hayan recibido proveedores.
 
-Se conservan frases textuales de usuario de la rama seleccionada. Se excluyen mensajes sintéticos, respuestas del asistente, bloques de código, preguntas reconocibles y varios patrones de secretos. El filtro no detecta todos los datos sensibles. El sistema no interpreta automáticamente adjuntos ni atribuye conclusiones de la IA al usuario. Las citas incluyen el identificador del chat, el del mensaje y su fecha. El proveedor puede omitir estos datos en la respuesta.
+La memoria automática entre chats está activa por defecto para el perfil y cada asistente. Si desactivaste alguna de las dos opciones, se respeta tu elección. En la configuración de memoria del asistente puedes comprobar el estado e identificar el control global. Los archivos de memoria organizados por el modelo son opcionales y tienen un coste de generación independiente.
+
+El índice recoge extractos de mensajes de la rama seleccionada, incluidas preguntas y respuestas. Las respuestas se etiquetan como contenido no verificado. Se omiten mensajes sintéticos, tareas automáticas y sus respuestas, bloques de código y patrones de secretos. Los enlaces se sustituyen por un marcador. El filtro no detecta todos los datos sensibles. Los adjuntos, razonamiento interno y resultados de herramientas no se indexan directamente. Las citas incluyen el chat, el mensaje, fecha, tipo de fuente y título cuando procede.
+
+## Cambiar el nombre y comprobar la memoria
+
+Mantén pulsada una conversación en la lista y selecciona **Cambiar nombre del chat**. En Historial también puedes usar el lápiz. El nombre manual se conserva si llega después una sugerencia automática. Tras llamar al primer chat «Plan de ventas», abre otro chat y pregunta “¿Qué hicimos en el chat «Plan de ventas»?”. Usa títulos distintos para identificar cada conversación. Las comillas ayudan a identificar el título exacto.
 
 ## Implementación
 

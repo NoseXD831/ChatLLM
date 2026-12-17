@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.pages.chat
 
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Folder01
 import me.rerere.hugeicons.stroke.Forward02
 import me.rerere.hugeicons.stroke.Pin
@@ -308,6 +309,7 @@ private fun ConversationItem(
     } else {
         Color.Transparent
     }
+    val rename = rememberRenameChat(conversation)
     var showDropdownMenu by remember {
         mutableStateOf(false)
     }
@@ -364,6 +366,11 @@ private fun ConversationItem(
                 expanded = showDropdownMenu,
                 onDismissRequest = { showDropdownMenu = false },
             ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.rename_conversation)) },
+                    leadingIcon = { Icon(HugeIcons.PencilEdit01, null) },
+                    onClick = { showDropdownMenu = false; rename() }
+                )
                 DropdownMenuItem(
                     text = {
                         Text(

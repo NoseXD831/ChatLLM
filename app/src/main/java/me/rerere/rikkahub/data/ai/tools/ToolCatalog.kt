@@ -1,6 +1,9 @@
 package me.rerere.rikkahub.data.ai.tools
 
 import kotlinx.serialization.json.*
+import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.TaskPermission
+import me.rerere.rikkahub.data.ai.tools.local.ASK_USER_TOOL_NAME
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.Tool
@@ -67,6 +70,7 @@ internal fun List<Tool>.forStep(messages: List<UIMessage>): List<Tool> {
 }
 
 internal fun me.rerere.rikkahub.data.model.Assistant.permits(name: String): Boolean = when {
+    taskPermission == TaskPermission.NONE -> false
     name == DISCOVER || name.startsWith("mcp__") -> allowMcpCalls
     name == "search_documents" -> allowDocumentSearch
     name == "scrape_web" || name == "search_web" -> allowExternalSearch
@@ -74,4 +78,18 @@ internal fun me.rerere.rikkahub.data.model.Assistant.permits(name: String): Bool
     name == "workspace_write_file" || name == "workspace_edit_file" -> allowWorkspaceWrite
     name.startsWith("workspace_") -> allowWorkspaceRead && allowWorkspaceWrite && allowWorkspaceShell
     else -> true
+}
+
+internal val Assistant.effectivePermission: TaskPermission?
+    get() = taskPermission ?: TaskPermission.ASK.takeIf { confirmExternalTools }
+
+internal fun Assistant.requiresReview(name: String, scheduled: Boolean, original: () -> Boolean): Boolean {
+    // Discovery is local and only lists already permitted tools. Questions need a human answer.
+    if (name == DISCOVER) return false
+    if (scheduled || name == ASK_USER_TOOL_NAME) return true
+    return when (effectivePermission) {
+        TaskPermission.NONE, TaskPermission.ASK -> true
+        TaskPermission.ALL -> false
+        null -> name.startsWith("workspace_shell") || original()
+    }
 }

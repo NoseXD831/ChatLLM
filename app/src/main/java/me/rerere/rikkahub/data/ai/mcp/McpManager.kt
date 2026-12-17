@@ -137,8 +137,10 @@ class McpManager(
 
     suspend fun syncAll() = sessionRegistry.syncAll()
 
-    fun startAuthorization(config: McpServerConfig, context: Context) {
-        oauthCoordinator.startAuthorization(config, context)
+    val deviceUserCodes: StateFlow<Map<Uuid, String>> get() = oauthCoordinator.userCodes
+
+    fun startAuthorization(config: McpServerConfig, context: Context, clientId: String = "", scope: String = "") {
+        oauthCoordinator.startAuthorization(config, context, clientId, scope)
     }
 
     fun cancelAuthorization(config: McpServerConfig) {

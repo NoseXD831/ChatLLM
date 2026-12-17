@@ -55,6 +55,7 @@ class ChatToolFactory(
         conversationId: Uuid,
         workspaceCwd: String? = null,
     ): List<Tool> {
+        if (assistant.taskPermission == me.rerere.rikkahub.data.model.TaskPermission.NONE) return emptyList()
         val workspaceTools = createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
             .filter { assistant.permits(it.name) }
         val scheduled = me.rerere.rikkahub.service.taskMarker(context, conversationId).exists()
@@ -114,14 +115,13 @@ class ChatToolFactory(
                 add(discoveryTool(catalog))
             }
         }.filter { assistant.permits(it.name) }.map { tool ->
-            val sensitive = tool.name.startsWith("workspace_") || tool.name.startsWith("mcp__") ||
-                tool.name in setOf("search_web", "scrape_web")
-            val review = tool.name.startsWith("workspace_shell") || (scheduled && tool.name != DISCOVER) ||
-                (assistant.confirmExternalTools && sensitive)
-            tool.copy(needsApproval = { review || tool.needsApproval(it) }, execute = { args ->
+            tool.copy(needsApproval = { args ->
+                assistant.requiresReview(tool.name, scheduled) { tool.needsApproval(args) }
+            }, execute = { args ->
                 val live = settingsStore.settingsFlow.value.assistants.singleOrNull { it.id == assistant.id }
                 check(live != null && live.permits(tool.name)) { "Tool permission revoked" }
-                check(!sensitive || review || !live.confirmExternalTools) { "New approval required" }
+                check(live.effectivePermission == assistant.effectivePermission) { "Task permissions changed" }
+                check(live.workspaceId == assistant.workspaceId) { "Workspace changed" }
                 tool.execute(args)
             })
         }

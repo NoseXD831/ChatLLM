@@ -39,6 +39,7 @@ internal class McpOAuthDiscoveryClient(
     @Serializable
     data class AuthorizationServerMetadata(
         val issuer: String? = null,
+        @SerialName("device_authorization_endpoint") val deviceEndpoint: String? = null,
         @SerialName("authorization_endpoint") val authorizationEndpoint: String? = null,
         @SerialName("token_endpoint") val tokenEndpoint: String? = null,
         @SerialName("token_endpoint_auth_methods_supported") val authMethods: List<String>? = null,

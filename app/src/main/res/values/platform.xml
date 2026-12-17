@@ -1,6 +1,6 @@
 <resources>
   <string name="shared_context">Cross-chat memory</string>
-  <string name="shared_context_detail">Send relevant quotes to the selected provider. Turning this off keeps the local index.</string>
+  <string name="shared_context_detail">Look up other chats locally and send relevant excerpts to the provider when replying. Turning this off keeps the chats.</string>
   <string name="review_tools">Confirm external tools</string>
   <string name="review_tools_detail">Review each workspace, MCP and web call. If disabled, individual tool permissions still apply.</string>
   <string name="native_ticket">Single-use gateway ticket</string>
@@ -76,4 +76,39 @@
   <string name="agent_collaboration">Consult other assistants</string>
   <string name="agent_collaboration_help">Both assistants must opt in and share the workspace. Review each message before it goes to the other provider.</string>
   <string name="agent_specialty">Specialty</string>
+  <string name="task_permissions">Task permissions</string>
+  <string name="task_none">No permissions</string>
+  <string name="task_none_hint">Chat without calling tools.</string>
+  <string name="task_ask">Ask me</string>
+  <string name="task_ask_hint">Confirm each tool operation.</string>
+  <string name="task_all">All permissions</string>
+  <string name="task_all_hint">Run enabled tools without asking, including shell commands and file changes. Scheduled and delegated tasks still require approval.</string>
+  <string name="task_legacy">Your previous per-tool settings apply until you choose a mode.</string>
+  <string name="ready_notice">Notify when a response is ready</string>
+  <string name="ready_notice_detail">Tap the notification to open the conversation. The reply stays private.</string>
+  <string name="ready_open">Also notify while ChatLLM is open</string>
+  <string name="ready_message">Response ready. Tap to open the chat.</string>
+  <string name="device_expired">Device code expired. Start again.</string>
+  <string name="device_denied">GitHub access denied.</string>
+  <string name="auth_network">Cannot reach the authorization server. Check your connection.</string>
+  <string name="github_auth_failed">Check the Client ID, requested scopes and Enable Device Flow in your GitHub OAuth App.</string>
+  <string name="auth_registration">This provider requires a registered client. Automatic client registration is unavailable.</string>
+  <string name="auth_discovery">Could not discover the OAuth server metadata.</string>
+  <string name="auth_generic_failure">OAuth failed. Check the server URL and browser callback.</string>
+  <string name="github_device_hint">Use your own GitHub OAuth App with Enable Device Flow enabled. Enter only the public Client ID. Leave scopes blank for public data. Only request necessary permissions.</string>
+  <string name="github_scopes">Optional scopes (space-separated)</string>
+  <string name="github_enter_code">Enter this code only on GitHub to authorize ChatLLM.</string>
+  <string name="auth_forget">Forget local OAuth credentials</string>
+  <string name="rename_conversation">Rename chat</string>
+  <string name="rename_failed">Could not save the title. Try again.</string>
+  <string name="automatic_recall">Automatic cross-chat memory</string>
+  <string name="recall_off">Enable Cross-chat memory in Settings → Preferences → General.</string>
+  <string name="memory_files_label">Assistant memory files</string>
+  <string name="memory_files_hint">Optional. The model manages notes using tools. Automatic organization can use extra requests.</string>
+  <string name="permission_notices">Tool permission requests</string>
+  <string name="permission_notice_hint">Approve or deny individual tools from notifications while your phone is unlocked.</string>
+  <string name="permission_requested">%1$s wants to run a tool</string>
+  <string name="permission_review">%1$s · Tap to review details</string>
+  <string name="permission_yes">✓ Approve</string>
+  <string name="permission_no">✕ Deny</string>
 </resources>
