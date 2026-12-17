@@ -2,9 +2,9 @@
 
 ## Modelos locales para Android ARM64
 
-[Descargar APK de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-local-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+[Descargar ChatLLM Vision ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Vision-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-local-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
 
-En **Configuración → Proveedores → Modelos locales** puedes descargar Qwen3 para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
+En **Configuración → Proveedores → Local** puedes descargar Qwen3, DeepSeek, SmolLM2, SmolVLM2 y Qwen3-VL para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
 
 Derivación local de [RikkaHub](https://github.com/rikkahub/rikkahub) 3.4.0 bajo [AGPL-3.0](LICENSE). Conserva su cliente Android e incorpora una integración opcional en Configuración → Integraciones → Hermes Gateway.
 

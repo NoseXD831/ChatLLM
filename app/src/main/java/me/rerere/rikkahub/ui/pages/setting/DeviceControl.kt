@@ -20,6 +20,8 @@ import okhttp3.Request
 
 private val downloads = OkHttpClient.Builder().followSslRedirects(false).build()
 
+private fun DeviceWeight.readyFile(dir: File) = file(dir).length() == bytes
+
 private suspend fun DeviceWeight.download(dir: File, report: (Int) -> Unit) = withContext(Dispatchers.IO) {
     check(dir.usableSpace > bytes + 64000000)
     val tmp = File.createTempFile("weight-", ".part", dir)
@@ -59,12 +61,14 @@ private suspend fun DeviceWeight.download(dir: File, report: (Int) -> Unit) = wi
 }
 
 @Composable
-internal fun DeviceControl(vm: SettingVM) {
+internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, bottom: androidx.compose.ui.unit.Dp,
+    ollama: @Composable () -> Unit) {
     val context = LocalContext.current
     val dir = context.noBackupFilesDir
     val prefs = context.devicePrefs()
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(prefs.getString("mode","AUTO")) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var active by remember { mutableStateOf<DeviceWeight?>(null) }
     var remove by remember { mutableStateOf<DeviceWeight?>(null) }
     var backup by remember { mutableStateOf(prefs.getString("fallback",null)) }
@@ -72,16 +76,16 @@ internal fun DeviceControl(vm: SettingVM) {
     var error by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     fun sync() {
-        val installed = deviceCatalog.filter { it.file(dir).length() == it.bytes }
+        val installed = deviceCatalog.filter { it.ready(dir) }
         vm.updateSettings { settings ->
             val old = settings.providers.find { it.id == deviceId }
             val models = installed.map { w ->
                 old?.models?.find { it.modelId == w.name }
-                    ?: Model(modelId=w.name,displayName=w.name,contextLength=4096)
+                    ?: w.model()
             }
             val others = settings.providers.filterNot { it.id == deviceId }
             settings.copy(providers = if (models.isEmpty()) others else others + ProviderSetting.OpenAI(
-                id=deviceId, name="Qwen · Local", baseUrl="http://127.0.0.1",models=models))
+                id=deviceId, name="Local", baseUrl="http://127.0.0.1",models=models))
         }
     }
     fun choose(name: String?) {
@@ -89,25 +93,36 @@ internal fun DeviceControl(vm: SettingVM) {
         backup = name
     }
     val supported = android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
-    TextButton(onClick = { open=true; if (supported) sync() }) {
-        Text(stringResource(R.string.device_title))
-        if (active != null) Text(" $progress%")
-    }
-    if (!open) return
-    AlertDialog(onDismissRequest = { open=false },
-        title = { Text(stringResource(R.string.device_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(if (supported) R.string.device_help else R.string.device_arm))
-                if (supported) deviceCatalog.forEach { w ->
-                    HorizontalDivider()
-                    Text("${w.name} · Q8 · ${w.bytes/1000000} MB",style=MaterialTheme.typography.titleSmall)
+    if (!visible) return
+    LaunchedEffect(supported) { if (supported) sync() }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)
+        .padding(bottom=bottom + 20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                val groups = deviceCatalog.groupBy { it.family }
+                groups.forEach { (family, entries) ->
+                    val shown = entries.filter { family.contains(query,true) || it.name.contains(query,true) }
+                    if (!supported || shown.isEmpty()) return@forEach
+                    val visual = entries.first().projector != null
+                    val opened = expanded==family || query.isNotBlank() || active?.family==family
+                    Surface(onClick={ expanded=if (opened) "" else family },
+                        shape=MaterialTheme.shapes.large, color=MaterialTheme.colorScheme.surfaceContainer) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("$family · Local",style=MaterialTheme.typography.titleMedium)
+                                Text(stringResource(if (visual) R.string.visual_model else R.string.text_model),
+                                    style=MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (opened) "−" else "+",style=MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                    if (opened) shown.forEach { w ->
+                    Text("${if (w.quant=="Q8_0") w.name+" Q8" else w.name} · ${w.owner}${w.projector?.owner?.takeIf { it != w.owner }?.let { " + $it" }.orEmpty()} · ${w.total/1000000} MB",style=MaterialTheme.typography.titleSmall)
                     when {
                         active == w -> {
                             LinearProgressIndicator(progress = { progress / 100f })
                             TextButton(onClick={ job?.cancel() }) { Text(stringResource(android.R.string.cancel)+" $progress%") }
                         }
-                        w.file(dir).length() == w.bytes -> {
+                        w.ready(dir) -> {
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                                 Checkbox(checked=backup==w.name,onCheckedChange={ choose(if (it) w.name else null) })
                                 Text(stringResource(R.string.device_auto))
@@ -118,7 +133,15 @@ internal fun DeviceControl(vm: SettingVM) {
                             active=w; progress=0; error=false
                             job=scope.launch {
                                 try {
-                                    w.download(dir) { progress=it }
+                                    val files = listOfNotNull(w,w.projector)
+                                    check(dir.usableSpace > files.filterNot { it.readyFile(dir) }.sumOf { it.bytes } + 64000000)
+                                    var done = 0L
+                                    for (part in files) {
+                                        if (!part.readyFile(dir)) part.download(dir) { percent ->
+                                            progress=((done*100 + part.bytes*percent)/w.total).toInt()
+                                        }
+                                        done += part.bytes
+                                    }
                                     sync()
                                 } catch (e: CancellationException) { throw e }
                                 catch (_: Exception) { error=true }
@@ -127,13 +150,35 @@ internal fun DeviceControl(vm: SettingVM) {
                         }) { Text(stringResource(R.string.local_pull)) }
                     }
                 }
+                }
                 if (error) Text(stringResource(R.string.device_error),color=MaterialTheme.colorScheme.error)
-            }
-        },confirmButton={ TextButton(onClick={ open=false }) { Text(stringResource(android.R.string.ok)) } })
+                if ("Ollama".contains(query,true)) ollama()
+                HorizontalDivider()
+                Text(stringResource(if (supported) R.string.device_help else R.string.device_arm))
+                if (supported) {
+                    val labels = listOf(stringResource(R.string.acc_auto),"CPU","GPU · Vulkan",stringResource(R.string.acc_mix))
+                    Text(stringResource(R.string.acc_title), style=MaterialTheme.typography.titleMedium)
+                    Acceleration.entries.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { option ->
+                                FilterChip(selected=mode==option.name,onClick={
+                                    mode=option.name
+                                    prefs.edit().putString("mode",option.name).apply()
+                                },label={ Text(labels[option.ordinal]) })
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.acc_info),style=MaterialTheme.typography.bodySmall)
+                    prefs.getString("lastRun",null)?.let {
+                        Text(stringResource(R.string.acc_last,it),style=MaterialTheme.typography.labelMedium)
+                    }
+                }
+    }
     remove?.let { w ->
         AlertDialog(onDismissRequest={ remove=null },title={ Text(stringResource(R.string.device_remove)) },
             text={ Text(w.name) },confirmButton={ TextButton(onClick={
                 if (w.file(dir).delete()) {
+                    w.projector?.file(dir)?.delete()
                     if (backup==w.name) choose(null)
                     sync()
                 }

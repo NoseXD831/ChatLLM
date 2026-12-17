@@ -1,10 +1,17 @@
 <resources>
 <string name="device_title">On device</string>
-<string name="device_help">Private text chat on CPU. Select a downloaded model in chat for local use. Automatic mode uses the chosen backup when offline and your selected cloud model when back online.</string>
+<string name="device_help">Private text chat. Select a downloaded model in chat for local use. Automatic mode uses the chosen backup when offline and your selected cloud model when back online.</string>
 <string name="device_auto">Automatic backup</string>
 <string name="device_ready">Ready</string>
 <string name="device_error">Download failed. Check your connection and free space.</string>
 <string name="device_remove">Remove model?</string>
 <string name="device_arm">Requires Android ARM64.</string>
 <string name="device_delete">Delete</string>
+<string name="acc_title">Acceleration</string>
+<string name="acc_auto">Automatic</string>
+<string name="acc_mix">Hybrid</string>
+<string name="acc_info">Automatic and hybrid try 12 layers on Vulkan. GPU requests all layers. CPU fallback depends on Android, memory and temperature.</string>
+<string name="acc_last">Last reply · %1$s</string>
+<string name="visual_model">Images and text · CPU</string>
+<string name="text_model">Text · CPU / Vulkan</string>
 </resources>

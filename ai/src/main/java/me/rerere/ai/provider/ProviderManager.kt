@@ -25,7 +25,7 @@ class ProviderManager(
 
         // 注册默认Provider
         registerProvider("openai", OpenAIProvider(client, context))
-        registerProvider("device", DeviceProvider(context.noBackupFilesDir))
+        registerProvider("device", DeviceProvider(context.noBackupFilesDir, context.applicationContext))
         registerProvider("google", GoogleProvider(client, context))
         registerProvider("claude", ClaudeProvider(client, context))
         registerProvider("chatgpt", ChatGPTProvider(client, accountCredentials))

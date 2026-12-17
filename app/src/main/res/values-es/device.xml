@@ -1,10 +1,17 @@
 <resources>
 <string name="device_title">Modelos locales</string>
-<string name="device_help">Chat de texto en CPU. Elige un modelo descargado en el chat para usarlo siempre. En modo automático se usa el respaldo sin Internet y el modelo cloud seleccionado al recuperar la conexión.</string>
+<string name="device_help">Chat de texto. Elige un modelo descargado en el chat para usarlo siempre. En modo automático se usa el respaldo sin Internet y el modelo cloud seleccionado al recuperar la conexión.</string>
 <string name="device_auto">Respaldo automático</string>
 <string name="device_ready">Listo</string>
 <string name="device_error">Falló la descarga. Revisa la conexión y el espacio disponible.</string>
 <string name="device_remove">¿Eliminar modelo?</string>
 <string name="device_arm">Requiere Android ARM64.</string>
 <string name="device_delete">Eliminar</string>
+<string name="acc_title">Aceleración</string>
+<string name="acc_auto">Automático</string>
+<string name="acc_mix">Híbrido</string>
+<string name="acc_info">Automático e híbrido intentan usar 12 capas en Vulkan. GPU solicita todas. Se usa CPU según la versión de Android, la memoria y la temperatura.</string>
+<string name="acc_last">Última respuesta · %1$s</string>
+<string name="visual_model">Imágenes y texto · CPU</string>
+<string name="text_model">Texto · CPU / Vulkan</string>
 </resources>

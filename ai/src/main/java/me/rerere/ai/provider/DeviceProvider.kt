@@ -12,13 +12,54 @@ import me.rerere.ai.ui.UIMessage
 
 val deviceId = Uuid.parse("c49379e0-591c-4404-82f9-42082041bcb6")
 
-data class DeviceWeight(val size: String, val revision: String, val bytes: Long, val hash: String) {
-    val name = "Qwen3-${size}B"
-    val url = "https://huggingface.co/Qwen/$name-GGUF/resolve/$revision/$name-Q8_0.gguf"
+data class DeviceWeight(val size: String, val revision: String, val bytes: Long, val hash: String,
+    val quant: String = "Q8_0", val owner: String = "Qwen",
+    val family: String = "Qwen", val customBase: String? = null,
+    val remote: String? = null, val projector: DeviceWeight? = null) {
+    private val base = customBase ?: "Qwen3-${size}B"
+    val name = if (quant == "Q8_0") base else "$base-$quant"
+    val url = remote ?: "https://huggingface.co/$owner/$base-GGUF/resolve/$revision/$base-$quant.gguf"
+    val total get() = bytes + (projector?.bytes ?: 0L)
+    fun ready(dir: File): Boolean = file(dir).length() == bytes && projector?.ready(dir) != false
+    fun model() = Model(modelId=name,displayName=name,contextLength=4096,
+        inputModalities=if (projector == null) listOf(Modality.TEXT) else listOf(Modality.TEXT, Modality.IMAGE))
     fun file(dir: File) = File(dir, "$name.gguf")
 }
 
+private fun visualQwen(size: String, revision: String, bytes: Long, hash: String,
+    projBytes: Long, projHash: String): DeviceWeight {
+    val base = "Qwen3VL-${size}B-Instruct"
+    val dir = "https://huggingface.co/Qwen/Qwen3-VL-${size}B-Instruct-GGUF/resolve/$revision"
+    return DeviceWeight(size,revision,bytes,hash,"Q4_K_M","Qwen","Qwen3-VL",base,
+        "$dir/$base-Q4_K_M.gguf",DeviceWeight(size,revision,projBytes,projHash,
+            customBase="mmproj-$base",remote="$dir/mmproj-$base-Q8_0.gguf"))
+}
+
 val deviceCatalog = listOf(
+    visualQwen("2","52d6c8ffea26cc873ac5ad116f8631268d7eb503",1107409952,
+        "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae",
+        445053216,"f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"),
+    visualQwen("4","1cd86afb9a95c410a6038ab3b40d8b578c892266",2497281664,
+        "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+        453974304,"30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d"),
+    DeviceWeight("0.5","932c5a3e9bd883fc99d6ee648527d6022440b234",303253984,
+        "ca63f78fbbd90e3033de7559af52599275581e2e9ac13da489b14099c8292b20",
+        "Q4_K_M","mradermacher","SmolVLM2","SmolVLM2-500M",
+        "https://huggingface.co/mradermacher/SmolVLM2-500M-Video-Instruct-GGUF/resolve/932c5a3e9bd883fc99d6ee648527d6022440b234/SmolVLM2-500M-Video-Instruct.Q4_K_M.gguf",
+        DeviceWeight("0.5","ccd7aae53bcb1997355c2f094959e72b3642ce17",108785184,
+            "921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b",owner="ggml-org",
+            customBase="mmproj-SmolVLM2-500M",
+            remote="https://huggingface.co/ggml-org/SmolVLM2-500M-Video-Instruct-GGUF/resolve/ccd7aae53bcb1997355c2f094959e72b3642ce17/mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf")),
+    DeviceWeight("1.5","3cb4d15544a2a5e07439592b9a0965b6445fbd34",1117321312,
+        "f3bdf9cf31dee4b57ae4e455a1cb0d01b5c2c1b50d72d3112141c195506c2840",
+        "Q4_K_M","unsloth","DeepSeek","DeepSeek-R1-Distill-Qwen-1.5B"),
+    DeviceWeight("0.36","391ed11137586e383b1be0fab9acf01d282c2e11",270590560,
+        "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63",
+        "Q4_K_M","unsloth","SmolLM2","SmolLM2-360M-Instruct"),
+    DeviceWeight("1.7","d7f544eead698dbd1f15126ef60b45a1e1933222",1107409472,
+        "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897","Q4_K_M","unsloth"),
+    DeviceWeight("4","bc640142c66e1fdd12af0bd68f40445458f3869b",2497280256,
+        "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5","Q4_K_M"),
     DeviceWeight("0.6","23749fefcc72300e3a2ad315e1317431b06b590a",639446688,
         "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"),
     DeviceWeight("1.7","90862c4b9d2787eaed51d12237eafdfe7c5f6077",1834426016,
@@ -26,17 +67,35 @@ val deviceCatalog = listOf(
 )
 
 class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
+    var tokens = 0
+    var first = 0L
+    var last = 0L
+    fun onToken() {
+        last = System.nanoTime()
+        if (tokens++ == 0) first = last
+    }
+    external fun generateVisual(file: String, prompt: ByteArray, limit: Int, temperature: Float,
+        projector: String, images: Array<ByteArray>): Int
+    external fun generateVk(file: String, prompt: ByteArray, limit: Int, temperature: Float, layers: Int): Int
     fun emitBytes(bytes: ByteArray) = consume(bytes)
     external fun generate(file: String, prompt: ByteArray, limit: Int, temperature: Float): Int
 }
 
-internal class DeviceProvider(private val dir: File) : Provider<ProviderSetting.OpenAI> {
+enum class Acceleration { AUTO, CPU, GPU, HYBRID }
+
+internal fun gpuLayers(mode: Acceleration, constrained: Boolean): Int = when {
+    constrained || mode == Acceleration.CPU -> 0
+    mode == Acceleration.GPU -> 99
+    else -> 12
+}
+
+internal class DeviceProvider(private val dir: File, private val context: android.content.Context? = null) : Provider<ProviderSetting.OpenAI> {
     companion object { private val lock = Mutex() }
 
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI) =
-        deviceCatalog.filter { it.file(dir).length() == it.bytes }.map { weight ->
+        deviceCatalog.filter { it.ready(dir) }.map { weight ->
             providerSetting.models.firstOrNull { it.modelId == weight.name }
-                ?: Model(modelId = weight.name, displayName = weight.name, contextLength = 4096)
+                ?: weight.model()
         }
 
     override suspend fun generateText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
@@ -55,32 +114,57 @@ internal class DeviceProvider(private val dir: File) : Provider<ProviderSetting.
         lock.withLock {
             val weight = deviceCatalog.single { it.name == params.model.modelId }
             val file = weight.file(dir)
-            check(file.length() == weight.bytes) { "Download ${weight.name} first" }
+            check(weight.ready(dir)) { "Download ${weight.name} first" }
             System.loadLibrary("chatllm")
-            val turns = messages.mapNotNull { msg ->
-                val body = msg.toText().replace("<|", "< |").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val role = msg.role.name.lowercase()
-                "<|im_start|>$role\n$body<|im_end|>\n"
-            }.toMutableList()
+            val turns = weight.turns(messages)
+            val images = turns.flatMap { it.images }.associateWith { requireNotNull(context).visualInput(it) }
             val id = Uuid.random().toString()
             send(StreamChunk.TextStart(id))
             val engine = DeviceEngine { bytes ->
                 isActive && (bytes.isEmpty() || trySendBlocking(StreamChunk.TextDelta(id,bytes.decodeToString())).isSuccess)
             }
+            val prefs = context?.getSharedPreferences("offline-model", 0)
+            val mode = Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
+            val hot = android.os.Build.VERSION.SDK_INT >= 29 &&
+                (context?.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
+            val ram = context?.let { android.app.ActivityManager.MemoryInfo() }
+            if (ram != null) context?.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(ram)
+            val compatible = android.os.Build.VERSION.SDK_INT >= 31 &&
+                context?.packageManager?.hasSystemFeature("android.hardware.vulkan.version", 0x402000) == true
+            val constrained = !compatible || hot || ram == null || ram.lowMemory || ram.availMem < weight.bytes + 1000000000L
+            var layers = gpuLayers(mode, constrained || weight.projector != null)
             var result: Int
             do {
                 ensureActive()
-                val prompt = turns.joinToString("") + "<|im_start|>assistant\n<think>\n\n</think>\n\n"
-                result = engine.generate(file.path,prompt.encodeToByteArray(),
-                    (params.maxTokens ?: 768).coerceIn(1,4096),params.temperature ?: 0.6f)
+                val input = weight.prompt(turns).encodeToByteArray()
+                val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
+                val temperature = params.temperature ?: 0.6f
+                result = if (weight.projector != null) {
+                    System.loadLibrary("chatvision")
+                    val media = turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray()
+                    engine.generateVisual(file.path,input,limit,temperature,weight.projector.file(dir).path,media)
+                } else if (layers == 0) -4 else try {
+                    System.loadLibrary("chatvk")
+                    engine.generateVk(file.path,input,limit,temperature,layers)
+                } catch (_: UnsatisfiedLinkError) { -4 }
+                // Never repeat a partially streamed answer.
+                if (weight.projector == null && (result == -4 || result == -1) && engine.tokens == 0) {
+                    ensureActive()
+                    layers = 0
+                    result = engine.generate(file.path,input,limit,temperature)
+                }
                 if (result == -2) {
-                    val index = turns.indexOfFirst { !it.startsWith("<|im_start|>system") }
+                    val index = turns.indexOfFirst { it.role != "system" && it.images.isEmpty() }
                     check(index in 0 until turns.lastIndex) { "Context exceeds 4096 tokens" }
                     turns.removeAt(index)
                 }
             } while (result == -2)
             ensureActive()
             check(result >= 0) { "llama.cpp ($result)" }
+            val backend = when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
+            val speed = if (engine.last > engine.first)
+                " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
+            prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$speed")?.apply()
             send(StreamChunk.TextEnd(id))
             send(StreamChunk.Finish(if (result == 1) "length" else "stop",id,weight.name))
         }

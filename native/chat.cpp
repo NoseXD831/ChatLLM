@@ -6,13 +6,34 @@
 #include <mutex>
 #include <algorithm>
 
+#if defined(CHAT_VISION)
+#include <mtmd.h>
+#include <mtmd-helper.h>
+extern "C" JNIEXPORT jint JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_generateVisual(JNIEnv *env, jobject self, jstring file,
+        jbyteArray input, jint limit, jfloat temperature, jstring projector, jobjectArray images) try {
+#elif defined(CHAT_VK)
+#include <ggml-vulkan.h>
+extern "C" JNIEXPORT jint JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_generateVk(JNIEnv *env, jobject self, jstring file,
+        jbyteArray input, jint limit, jfloat temperature, jint layers) try {
+    if (ggml_backend_vk_get_device_count() < 1) return -4;
+#else
 extern "C" JNIEXPORT jint JNICALL
 Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstring file,
         jbyteArray input, jint limit, jfloat temperature) try {
+#endif
     static std::once_flag init;
     std::call_once(init, llama_backend_init);
+#ifdef CHAT_VISION
+    auto silent = [](ggml_log_level, const char*, void*) {};
+    mtmd_helper_log_set(silent,nullptr);
+    llama_log_set(silent,nullptr);
+#endif
     auto send = env->GetMethodID(env->GetObjectClass(self), "emitBytes", "([B)Z");
     if (!send) return -1;
+    auto token = env->GetMethodID(env->GetObjectClass(self), "onToken", "()V");
+    if (!token) return -1;
     auto emit = [&](const std::string &part) {
         auto bytes = env->NewByteArray(part.size());
         if (!bytes) return false;
@@ -22,7 +43,11 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
         return !env->ExceptionCheck() && ok;
     };
     auto mp = llama_model_default_params();
+#ifdef CHAT_VK
+    mp.n_gpu_layers = layers;
+#else
     mp.n_gpu_layers = 0;
+#endif
     const char *path = env->GetStringUTFChars(file,nullptr);
     if (!path) return -1;
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
@@ -32,18 +57,56 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     const auto *vocab = llama_model_get_vocab(model.get());
     std::string prompt(env->GetArrayLength(input),' ');
     env->GetByteArrayRegion(input,0,prompt.size(),(jbyte*)prompt.data());
+#ifdef CHAT_VISION
+    int n=0;
+    llama_pos past=0;
+#else
     std::vector<llama_token> tokens(4096);
     int n = llama_tokenize(vocab,prompt.data(),prompt.size(),tokens.data(),tokens.size(),true,true);
     if (n < 0 || n >= 4064) return -2;
+#endif
     auto cp = llama_context_default_params();
     cp.n_ctx=4096; cp.n_batch=128; cp.n_threads=3; cp.n_threads_batch=3;
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(),cp),llama_free);
     if (!ctx) return -1;
+#ifdef CHAT_VISION
+    {
+        auto params = mtmd_context_params_default();
+        params.use_gpu=false; params.n_threads=3; params.warmup=false;
+        params.image_max_tokens=512;
+        const char * proj = env->GetStringUTFChars(projector,nullptr);
+        if (!proj) return -1;
+        std::unique_ptr<mtmd_context,decltype(&mtmd_free)> vision(
+            mtmd_init_from_file(proj,model.get(),params),mtmd_free);
+        env->ReleaseStringUTFChars(projector,proj);
+        if (!vision || !emit("")) return -1;
+        std::vector<std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)>> owned;
+        std::vector<const mtmd_bitmap*> refs;
+        for (int i=0;i<env->GetArrayLength(images);++i) {
+            auto raw=(jbyteArray)env->GetObjectArrayElement(images,i);
+            std::vector<unsigned char> data(env->GetArrayLength(raw));
+            env->GetByteArrayRegion(raw,0,data.size(),(jbyte*)data.data());
+            env->DeleteLocalRef(raw);
+            auto bitmap=mtmd_helper_bitmap_init_from_buf(vision.get(),data.data(),data.size());
+            if (!bitmap) return -5;
+            owned.emplace_back(bitmap,mtmd_bitmap_free);
+            refs.push_back(bitmap);
+        }
+        std::unique_ptr<mtmd_input_chunks,decltype(&mtmd_input_chunks_free)> chunks(
+            mtmd_input_chunks_init(),mtmd_input_chunks_free);
+        mtmd_input_text text{prompt.c_str(),true,true};
+        if (mtmd_tokenize(vision.get(),chunks.get(),&text,refs.data(),refs.size())) return -5;
+        n=mtmd_helper_get_n_tokens(chunks.get());
+        if (n>=4064) return -2;
+        if (!emit("") || mtmd_helper_eval_chunks(vision.get(),ctx.get(),chunks.get(),0,0,128,true,&past)) return -5;
+    }
+#else
     for (int i=0;i<n;i+=128) {
         if (!emit("")) return -3;
         if (llama_decode(ctx.get(),llama_batch_get_one(tokens.data()+i,std::min(128,n-i)))) return -1;
     }
+#endif
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
     if (temperature>0) {
@@ -55,6 +118,8 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     for (int i=0;i<std::min<int>(4096-n,limit);++i) {
         auto t=llama_sampler_sample(sampler.get(),ctx.get(),-1);
         if (llama_vocab_is_eog(vocab,t)) return 0;
+        env->CallVoidMethod(self,token);
+        if (env->ExceptionCheck()) return -3;
         char piece[2048];
         int len=llama_token_to_piece(vocab,t,piece,sizeof(piece),0,false);
         if (len<0) return -1;
@@ -68,7 +133,14 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
             if (!emit(pending)) return -3;
             pending.clear();
         }
-        if (llama_decode(ctx.get(),llama_batch_get_one(&t,1))) return -1;
+        auto batch=llama_batch_get_one(&t,1);
+#ifdef CHAT_VISION
+        batch.pos=&past;
+#endif
+        if (llama_decode(ctx.get(),batch)) return -1;
+#ifdef CHAT_VISION
+        ++past;
+#endif
     }
     return 1;
 } catch (...) { return -1; }

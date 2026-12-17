@@ -15,7 +15,7 @@ internal fun offlineChoice(context: Context, providers: List<ProviderSetting>, s
     if (cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
         return selected
     val weight = deviceCatalog.find { it.name == name } ?: return selected
-    if (weight.file(context.noBackupFilesDir).length() != weight.bytes) return selected
+    if (!weight.ready(context.noBackupFilesDir)) return selected
     return providers.firstOrNull { it.id == deviceId && it.enabled }?.models
         ?.find { it.modelId == name } ?: selected
 }

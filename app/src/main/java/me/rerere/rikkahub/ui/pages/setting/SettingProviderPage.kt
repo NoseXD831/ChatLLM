@@ -107,23 +107,25 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var local by rememberSaveable { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<ProviderSetting?>(null) }
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
         val newProviders = settings.providers.toMutableList().apply {
-            add(to.index, removeAt(from.index))
+            val src = indexOfFirst { it.id == from.key }
+            val dest = indexOfFirst { it.id == to.key }
+            if (src >= 0 && dest >= 0) add(dest, removeAt(src))
         }
         vm.updateSettings { it.copy(providers = newProviders) }
     }
 
-    val filteredProviders = remember(settings.providers, searchQuery) {
-        if (searchQuery.isBlank()) {
-            settings.providers
-        } else {
-            settings.providers.filter { provider ->
-                provider.name.contains(searchQuery, ignoreCase = true)
-            }
+    val filteredProviders = remember(settings.providers, searchQuery, local) {
+        settings.providers.filter { provider ->
+            val ollama = (provider as? ProviderSetting.OpenAI)?.baseUrl ==
+                me.rerere.rikkahub.data.ai.OLLAMA_HOST_LOCAL + "/v1"
+            provider.id != me.rerere.ai.provider.deviceId && local == ollama &&
+                provider.name.contains(searchQuery,ignoreCase=true)
         }
     }
 
@@ -140,6 +142,7 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
 
     fun addProvider(provider: ProviderSetting) {
         // 搜索词可能把新提供商过滤掉
+        local = false
         searchQuery = ""
         pendingScrollId = provider.id.toString()
         vm.updateSettings { latest ->
@@ -185,7 +188,14 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
-            androidx.compose.foundation.layout.Row { DeviceControl(vm); OllamaControl(vm) }
+            androidx.compose.material3.PrimaryTabRow(selectedTabIndex=if (local) 1 else 0) {
+                listOf("APIs","Local").forEachIndexed { index, label ->
+                    androidx.compose.material3.Tab(selected=local==(index==1),onClick={
+                        local = index==1
+                        searchQuery = ""
+                    },text={ Text(label) })
+                }
+            }
             // Search bar
             TextField(
                 value = searchQuery,
@@ -215,7 +225,15 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
             )
 
 
-            LazyColumn(
+            DeviceControl(vm,local,searchQuery,innerPadding.calculateBottomPadding()) {
+                OllamaControl(vm)
+                filteredProviders.forEach { provider ->
+                    ProviderItem(modifier=Modifier.fillMaxWidth(),provider=provider,
+                        onClick={ navController.navigate(Screen.SettingProviderDetail(providerId=provider.id.toString())) },
+                        onDelete={ deleteTarget=provider })
+                }
+            }
+            if (!local) LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
