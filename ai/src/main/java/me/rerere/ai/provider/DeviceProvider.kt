@@ -56,6 +56,8 @@ val deviceCatalog = listOf(
     DeviceWeight("0.36","391ed11137586e383b1be0fab9acf01d282c2e11",270590560,
         "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63",
         "Q4_K_M","unsloth","SmolLM2","SmolLM2-360M-Instruct"),
+    DeviceWeight("0.6","50968a4468ef4233ed78cd7c3de230dd1d61a56b",396705472,
+        "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a","Q4_K_M","unsloth"),
     DeviceWeight("1.7","d7f544eead698dbd1f15126ef60b45a1e1933222",1107409472,
         "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897","Q4_K_M","unsloth"),
     DeviceWeight("4","bc640142c66e1fdd12af0bd68f40445458f3869b",2497280256,
@@ -74,6 +76,7 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
         last = System.nanoTime()
         if (tokens++ == 0) first = last
     }
+    external fun releaseCpu()
     external fun generateVisual(file: String, prompt: ByteArray, limit: Int, temperature: Float,
         projector: String, images: Array<ByteArray>): Int
     external fun generateVk(file: String, prompt: ByteArray, limit: Int, temperature: Float, layers: Int): Int
@@ -84,13 +87,34 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
 enum class Acceleration { AUTO, CPU, GPU, HYBRID }
 
 internal fun gpuLayers(mode: Acceleration, constrained: Boolean): Int = when {
-    constrained || mode == Acceleration.CPU -> 0
+    constrained || mode == Acceleration.AUTO || mode == Acceleration.CPU -> 0
     mode == Acceleration.GPU -> 99
     else -> 12
 }
 
 internal class DeviceProvider(private val dir: File, private val context: android.content.Context? = null) : Provider<ProviderSetting.OpenAI> {
-    companion object { private val lock = Mutex() }
+    companion object {
+        private val lock = Mutex()
+        private val maintenance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var eviction: Job? = null
+        private val cleanup = DeviceEngine { false }
+        private var loaded = false
+
+        private fun release() {
+            if (loaded) cleanup.releaseCpu()
+            loaded = false
+        }
+    }
+
+    init {
+        context?.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
+            override fun onConfigurationChanged(config: android.content.res.Configuration) = Unit
+            override fun onLowMemory() { maintenance.launch { lock.withLock { release() } } }
+            override fun onTrimMemory(level: Int) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onLowMemory()
+            }
+        })
+    }
 
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI) =
         deviceCatalog.filter { it.ready(dir) }.map { weight ->
@@ -112,61 +136,82 @@ internal class DeviceProvider(private val dir: File, private val context: androi
     override suspend fun streamText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
                                     params: TextGenerationParams): Flow<StreamChunk> = channelFlow {
         lock.withLock {
+            val started = System.nanoTime()
             val weight = deviceCatalog.single { it.name == params.model.modelId }
             val file = weight.file(dir)
             check(weight.ready(dir)) { "Download ${weight.name} first" }
             System.loadLibrary("chatllm")
-            val turns = weight.turns(messages)
-            val images = turns.flatMap { it.images }.associateWith { requireNotNull(context).visualInput(it) }
-            val id = Uuid.random().toString()
-            send(StreamChunk.TextStart(id))
-            val engine = DeviceEngine { bytes ->
-                isActive && (bytes.isEmpty() || trySendBlocking(StreamChunk.TextDelta(id,bytes.decodeToString())).isSuccess)
-            }
-            val prefs = context?.getSharedPreferences("offline-model", 0)
-            val mode = Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
-            val hot = android.os.Build.VERSION.SDK_INT >= 29 &&
-                (context?.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
-            val ram = context?.let { android.app.ActivityManager.MemoryInfo() }
-            if (ram != null) context?.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(ram)
-            val compatible = android.os.Build.VERSION.SDK_INT >= 31 &&
-                context?.packageManager?.hasSystemFeature("android.hardware.vulkan.version", 0x402000) == true
-            val constrained = !compatible || hot || ram == null || ram.lowMemory || ram.availMem < weight.bytes + 1000000000L
-            var layers = gpuLayers(mode, constrained || weight.projector != null)
-            var result: Int
-            do {
-                ensureActive()
-                val input = weight.prompt(turns).encodeToByteArray()
-                val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
-                val temperature = params.temperature ?: 0.6f
-                result = if (weight.projector != null) {
-                    System.loadLibrary("chatvision")
-                    val media = turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray()
-                    engine.generateVisual(file.path,input,limit,temperature,weight.projector.file(dir).path,media)
-                } else if (layers == 0) -4 else try {
-                    System.loadLibrary("chatvk")
-                    engine.generateVk(file.path,input,limit,temperature,layers)
-                } catch (_: UnsatisfiedLinkError) { -4 }
-                // Never repeat a partially streamed answer.
-                if (weight.projector == null && (result == -4 || result == -1) && engine.tokens == 0) {
+            eviction?.cancel()
+            var retain = false
+            try {
+                if (weight.projector != null) release()
+                val turns = weight.turns(messages)
+                val images = turns.flatMap { it.images }.associateWith { requireNotNull(context).visualInput(it) }
+                val id = Uuid.random().toString()
+                send(StreamChunk.TextStart(id))
+                val engine = DeviceEngine { bytes ->
+                    isActive && (bytes.isEmpty() || trySendBlocking(StreamChunk.TextDelta(id,bytes.decodeToString())).isSuccess)
+                }
+                val prefs = context?.getSharedPreferences("offline-model", 0)
+                val mode = Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
+                val hot = android.os.Build.VERSION.SDK_INT >= 29 &&
+                    (context?.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
+                val ram = context?.let { android.app.ActivityManager.MemoryInfo() }
+                if (ram != null) context?.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(ram)
+                val compatible = android.os.Build.VERSION.SDK_INT >= 31 &&
+                    context?.packageManager?.hasSystemFeature("android.hardware.vulkan.version", 0x402000) == true
+                val constrained = !compatible || hot || ram == null || ram.lowMemory || ram.availMem < weight.bytes + 1000000000L
+                if (ram?.lowMemory == true) {
+                    release()
+                    error(requireNotNull(context).getString(me.rerere.ai.R.string.device_memory_low))
+                }
+                var layers = gpuLayers(mode, constrained || weight.projector != null || weight.family == "DeepSeek")
+                if (layers > 0) release()
+                var result: Int
+                do {
                     ensureActive()
-                    layers = 0
-                    result = engine.generate(file.path,input,limit,temperature)
+                    val input = weight.prompt(turns).encodeToByteArray()
+                    val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
+                    val temperature = if (images.isNotEmpty() && weight.family == "Qwen3-VL")
+                        (params.temperature ?: 0.2f).coerceIn(0f,0.4f) else params.temperature ?: 0.6f
+                    result = if (weight.projector != null) {
+                        System.loadLibrary("chatvision")
+                        val media = turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray()
+                        engine.generateVisual(file.path,input,limit,temperature,weight.projector.file(dir).path,media)
+                    } else if (layers == 0) -4 else try {
+                        System.loadLibrary("chatvk")
+                        engine.generateVk(file.path,input,limit,temperature,layers)
+                    } catch (_: UnsatisfiedLinkError) { -4 }
+                    // Never repeat a partially streamed answer.
+                    if (weight.projector == null && (result == -4 || result == -1) && engine.tokens == 0) {
+                        ensureActive()
+                        layers = 0
+                        loaded = true
+                        result = engine.generate(file.path,input,limit,temperature)
+                    }
+                    if (result == -2) {
+                        val index = turns.indexOfFirst { it.role != "system" && it.images.isEmpty() }
+                        check(index in 0 until turns.lastIndex) { "Context exceeds 4096 tokens" }
+                        turns.removeAt(index)
+                    }
+                } while (result == -2)
+                ensureActive()
+                check(result >= 0) { "llama.cpp ($result)" }
+                retain = loaded && !hot && (ram == null || ram.availMem > 900000000L)
+                val ttft = if (engine.first > started) " · TTFT %.2f s".format((engine.first-started)/1e9) else ""
+                val backend = when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
+                val speed = if (engine.last > engine.first)
+                    " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
+                prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$ttft$speed")?.apply()
+                send(StreamChunk.TextEnd(id))
+                send(StreamChunk.Finish(if (result == 1) "length" else "stop",id,weight.name))
+            } finally {
+                if (!retain) release()
+                else eviction = maintenance.launch {
+                    delay(300_000)
+                    lock.withLock { ensureActive(); release() }
                 }
-                if (result == -2) {
-                    val index = turns.indexOfFirst { it.role != "system" && it.images.isEmpty() }
-                    check(index in 0 until turns.lastIndex) { "Context exceeds 4096 tokens" }
-                    turns.removeAt(index)
-                }
-            } while (result == -2)
-            ensureActive()
-            check(result >= 0) { "llama.cpp ($result)" }
-            val backend = when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
-            val speed = if (engine.last > engine.first)
-                " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
-            prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$speed")?.apply()
-            send(StreamChunk.TextEnd(id))
-            send(StreamChunk.Finish(if (result == 1) "length" else "stop",id,weight.name))
+            }
         }
     }.flowOn(Dispatchers.IO)
 }

@@ -10,7 +10,7 @@
 <string name="acc_title">Aceleración</string>
 <string name="acc_auto">Automático</string>
 <string name="acc_mix">Híbrido</string>
-<string name="acc_info">Automático e híbrido intentan usar 12 capas en Vulkan. GPU solicita todas. Se usa CPU según la versión de Android, la memoria y la temperatura.</string>
+<string name="acc_info">Automático y DeepSeek usan CPU. Híbrido solicita 12 capas en Vulkan y GPU solicita todas. Se usa CPU según la versión de Android, la memoria y la temperatura.</string>
 <string name="acc_last">Última respuesta · %1$s</string>
 <string name="visual_model">Imágenes y texto · CPU</string>
 <string name="text_model">Texto · CPU / Vulkan</string>

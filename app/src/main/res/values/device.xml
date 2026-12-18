@@ -10,7 +10,7 @@
 <string name="acc_title">Acceleration</string>
 <string name="acc_auto">Automatic</string>
 <string name="acc_mix">Hybrid</string>
-<string name="acc_info">Automatic and hybrid try 12 layers on Vulkan. GPU requests all layers. CPU fallback depends on Android, memory and temperature.</string>
+<string name="acc_info">Automatic and DeepSeek use CPU. Hybrid requests 12 layers on Vulkan and GPU requests all layers. CPU fallback depends on Android, memory and temperature.</string>
 <string name="acc_last">Last reply · %1$s</string>
 <string name="visual_model">Images and text · CPU</string>
 <string name="text_model">Text · CPU / Vulkan</string>

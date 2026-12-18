@@ -97,7 +97,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
     LaunchedEffect(supported) { if (supported) sync() }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)
         .padding(bottom=bottom + 20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                val groups = deviceCatalog.groupBy { it.family }
+                val groups = deviceCatalog.filter { it.quant == "Q4_K_M" || it.ready(dir) }.groupBy { it.family }
                 groups.forEach { (family, entries) ->
                     val shown = entries.filter { family.contains(query,true) || it.name.contains(query,true) }
                     if (!supported || shown.isEmpty()) return@forEach

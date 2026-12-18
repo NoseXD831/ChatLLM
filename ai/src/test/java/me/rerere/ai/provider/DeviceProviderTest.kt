@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.UIMessagePart
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -20,12 +21,13 @@ class DeviceProviderTest {
     }
 
     @Test fun modesAndFallback() {
+        assertEquals(0,gpuLayers(Acceleration.AUTO,false))
         assertEquals(0,gpuLayers(Acceleration.CPU,false))
         assertEquals(12,gpuLayers(Acceleration.HYBRID,false))
         assertEquals(99,gpuLayers(Acceleration.GPU,false))
         Acceleration.entries.forEach { assertEquals(0,gpuLayers(it,true)) }
-        assertEquals(9,deviceCatalog.map { it.name }.distinct().size)
-        assertEquals(7,deviceCatalog.count { it.quant == "Q4_K_M" })
+        assertEquals(10,deviceCatalog.map { it.name }.distinct().size)
+        assertEquals(8,deviceCatalog.count { it.quant == "Q4_K_M" })
     }
 
     @Test fun visualAndTextTemplates() {
@@ -39,6 +41,31 @@ class DeviceProviderTest {
         assertTrue(deep.prompt(deep.turns(listOf(UIMessage.user("Hi")))).startsWith("<｜User｜>Hi"))
     }
 
+    @Test fun everyModelHasFourBitOption() {
+        for (weight in deviceCatalog) {
+            assertTrue(deviceCatalog.any {
+                it.family == weight.family && it.size == weight.size && it.quant == "Q4_K_M"
+            })
+        }
+    }
+
+    @Test fun visualRequestUsesLatestUserPhotoAndQuestion() {
+        val vl = deviceCatalog.first { it.family == "Qwen3-VL" }
+        fun photo(url: String) = UIMessage.user("").copy(parts=listOf(
+            UIMessagePart.Text("Previous chat\n\nCurrent request:\n"),
+            UIMessagePart.Text("¿Qué ves aquí?"), UIMessagePart.Image(url)
+        ))
+        val turns = vl.turns(listOf(UIMessage.system("Eres Clawd."), photo("old"),
+            UIMessage.assistant("Hola, soy Clawd."), photo("new"),
+            UIMessage.assistant("").copy(parts=listOf(UIMessagePart.Image("generated")))))
+        assertEquals(listOf("new"),turns.flatMap { it.images })
+        val prompt = vl.prompt(turns)
+        assertTrue(prompt.contains("Eres Clawd."))
+        assertTrue(prompt.contains("describe the visible evidence"))
+        assertEquals(1,prompt.split("<__media__>").size-1)
+        assertTrue(prompt.endsWith("<__media__>¿Qué ves aquí?<|im_end|>\n<|im_start|>assistant\n"))
+    }
+
     @Test fun realDeviceStream() = runBlocking {
         val path = System.getenv("CHATLLM_WEIGHTS")
         assumeTrue(path != null)
@@ -50,7 +77,14 @@ class DeviceProviderTest {
         assertTrue(events.first() is StreamChunk.TextStart)
         assertTrue(events.last() is StreamChunk.Finish)
         val text = events.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text }
-        println("Device reply: $text")
+        // Repeat the same prompt with a populated KV cache, then change the prefix.
+        suspend fun reply(prompt: String) = provider.generateText(setting,
+            listOf(UIMessage.user(prompt)), TextGenerationParams(model=model,temperature=0f,maxTokens=32)
+        ).message.toText()
+        assertEquals(text,reply("What is 2 + 2?"))
+        val different = reply("Name a fruit.")
+        DeviceEngine { false }.releaseCpu()
+        assertEquals(different,reply("Name a fruit."))
         assertTrue(text.isNotBlank())
     }
 }

@@ -6,6 +6,26 @@
 #include <mutex>
 #include <algorithm>
 
+#if !defined(CHAT_VISION) && !defined(CHAT_VK)
+#define CHAT_CPU
+// All accesses are serialized by DeviceProvider.lock.
+struct Resident {
+    std::string path;
+    std::unique_ptr<llama_model,decltype(&llama_model_free)> model{nullptr,llama_model_free};
+    std::unique_ptr<llama_context,decltype(&llama_free)> ctx{nullptr,llama_free};
+    std::vector<llama_token> prefix;
+    void clear() {
+        ctx.reset();
+        model.reset();
+        path.clear();
+        prefix.clear();
+    }
+};
+static Resident cache;
+extern "C" JNIEXPORT void JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_releaseCpu(JNIEnv*, jobject) { cache.clear(); }
+#endif
+
 #if defined(CHAT_VISION)
 #include <mtmd.h>
 #include <mtmd-helper.h>
@@ -50,8 +70,17 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #endif
     const char *path = env->GetStringUTFChars(file,nullptr);
     if (!path) return -1;
+#ifdef CHAT_CPU
+    if (cache.path != path) {
+        cache.clear();
+        cache.path=path;
+    }
+    auto &model=cache.model;
+    if (!model) model.reset(llama_model_load_from_file(path,mp));
+#else
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(path,mp),llama_model_free);
+#endif
     env->ReleaseStringUTFChars(file,path);
     if (!model) return -1;
     const auto *vocab = llama_model_get_vocab(model.get());
@@ -67,8 +96,13 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #endif
     auto cp = llama_context_default_params();
     cp.n_ctx=4096; cp.n_batch=128; cp.n_threads=3; cp.n_threads_batch=3;
+#ifdef CHAT_CPU
+    auto &ctx=cache.ctx;
+    if (!ctx) ctx.reset(llama_init_from_model(model.get(),cp));
+#else
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(),cp),llama_free);
+#endif
     if (!ctx) return -1;
 #ifdef CHAT_VISION
     {
@@ -102,10 +136,24 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
         if (!emit("") || mtmd_helper_eval_chunks(vision.get(),ctx.get(),chunks.get(),0,0,128,true,&past)) return -5;
     }
 #else
-    for (int i=0;i<n;i+=128) {
+    int reuse=0;
+#ifdef CHAT_CPU
+    // Always evaluate the final token for fresh logits, even on regeneration.
+    while (reuse<n-1 && reuse<(int)cache.prefix.size() && cache.prefix[reuse]==tokens[reuse]) ++reuse;
+    auto mem=llama_get_memory(ctx.get());
+    if (!reuse || !llama_memory_seq_rm(mem,0,reuse,-1)) {
+        llama_memory_clear(mem,true);
+        reuse=0;
+    }
+    cache.prefix.clear();
+#endif
+    for (int i=reuse;i<n;i+=128) {
         if (!emit("")) return -3;
         if (llama_decode(ctx.get(),llama_batch_get_one(tokens.data()+i,std::min(128,n-i)))) return -1;
     }
+#endif
+#ifdef CHAT_CPU
+    cache.prefix.assign(tokens.begin(),tokens.begin()+n);
 #endif
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
@@ -137,7 +185,15 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #ifdef CHAT_VISION
         batch.pos=&past;
 #endif
-        if (llama_decode(ctx.get(),batch)) return -1;
+        if (llama_decode(ctx.get(),batch)) {
+#ifdef CHAT_CPU
+            cache.clear();
+#endif
+            return -1;
+        }
+#ifdef CHAT_CPU
+        cache.prefix.push_back(t);
+#endif
 #ifdef CHAT_VISION
         ++past;
 #endif
