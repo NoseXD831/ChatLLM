@@ -173,7 +173,8 @@ fun ChatInput(
         if (settings.providers.any { p -> p.enabled && p.id == me.rerere.ai.provider.deviceId &&
                 p.models.any { it.id == chosen.id } }) {
             kotlinx.coroutines.delay(500)
-            me.rerere.ai.provider.prepareLocalText(appContext,chosen)
+            me.rerere.ai.provider.prepareLocalText(appContext,me.rerere.ai.provider.automaticText(appContext,
+                settings.providers.firstOrNull { it.id == me.rerere.ai.provider.deviceId }?.models.orEmpty(),chosen))
         }
     }
 

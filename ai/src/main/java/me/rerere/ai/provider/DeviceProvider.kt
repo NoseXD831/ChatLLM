@@ -117,7 +117,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
             } finally {
                 eviction?.cancel()
                 eviction=maintenance.launch {
-                    delay(300_000)
+                    delay(if (context.getSharedPreferences("offline-model",0).getBoolean("quickLocal",false)) 900_000L else 300_000L)
                     lock.withLock { ensureActive(); release() }
                 }
             }
@@ -166,6 +166,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
             System.loadLibrary("chatllm")
             eviction?.cancel()
             var retain = false
+            val prefs = context?.getSharedPreferences("offline-model", 0)
             try {
                 if (weight.projector != null) release()
                 val turns = weight.turns(messages)
@@ -179,8 +180,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                     if (isActive && bytes.isNotEmpty()) chunks.append(bytes.decodeToString())
                     isActive
                 }
-                val prefs = context?.getSharedPreferences("offline-model", 0)
-                val mode = Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
+                val mode = if (prefs?.getBoolean("quickLocal",false)==true) Acceleration.CPU else Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
                 val hot = android.os.Build.VERSION.SDK_INT >= 29 &&
                     (context?.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
                 val ram = context?.let { android.app.ActivityManager.MemoryInfo() }
@@ -237,7 +237,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
             } finally {
                 if (!retain) release()
                 else eviction = maintenance.launch {
-                    delay(300_000)
+                    delay(if (prefs?.getBoolean("quickLocal",false)==true) 900_000L else 300_000L)
                     lock.withLock { ensureActive(); release() }
                 }
             }

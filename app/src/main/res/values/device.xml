@@ -20,4 +20,6 @@
 <string name="performance_cpu">CPU performance</string>
 <string name="cpu_help">Automatic uses the fastest result per model. Compares thread counts and F16 cache against Flash Attention with Q8. Measures generation, excluding load time. May heat your device.</string>
 <string-array name="cpu_modes"><item>Automatic</item><item>Battery saver</item><item>Balanced</item><item>Performance</item></string-array>
+<string name="quick_local">Fast local text</string>
+<string name="quick_local_help">Selecting a local text model uses the fastest measured CPU model. Small Qwen is preferred without measurements. Run the CPU benchmark for each model to compare. Keeps it loaded up to 15 minutes if memory and temperature allow. Vision and Ollama remain manual.</string>
 </resources>

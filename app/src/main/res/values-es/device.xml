@@ -20,4 +20,6 @@
 <string name="performance_cpu">Rendimiento de CPU</string>
 <string name="cpu_help">Automático usa el resultado más rápido por modelo. La prueba compara hilos y caché F16 frente a Flash Attention con Q8. Mide generación, no carga. Puede calentar el dispositivo.</string>
 <string-array name="cpu_modes"><item>Automático</item><item>Ahorro</item><item>Equilibrado</item><item>Rendimiento</item></string-array>
+<string name="quick_local">Texto local rápido</string>
+<string name="quick_local_help">Al elegir un modelo local de texto, se usará el más rápido medido en CPU. Sin mediciones se prioriza Qwen pequeño. Usa Medir CPU y optimizar en cada modelo para compararlos. Se mantiene cargado hasta 15 minutos si hay memoria y la temperatura lo permite. Visión y Ollama siguen manuales.</string>
 </resources>

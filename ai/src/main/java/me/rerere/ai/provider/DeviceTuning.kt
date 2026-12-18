@@ -10,7 +10,7 @@ data class CpuProfile(val threads:Int,val compact:Boolean)
 private fun cores() = Runtime.getRuntime().availableProcessors().coerceIn(1,4)
 internal fun profile(context:Context?, weight:DeviceWeight, hot:Boolean):CpuProfile {
     val prefs=context?.getSharedPreferences("offline-model",0)
-    val choice=prefs?.getString("performance","auto")
+    val choice=if (prefs?.getBoolean("quickLocal",false)==true) "auto" else prefs?.getString("performance","auto")
     val count=when {
         hot || choice=="eco" -> 2
         choice=="balanced" -> 3
@@ -55,6 +55,7 @@ suspend fun benchmarkCpu(context:Context, weight:DeviceWeight, progress:(Int)->U
                 val summary=results.joinToString("\n") { if(it==results[scores.indexOfFirst { it.first==best }]) "✓ $it" else it }
                 prefs.edit().putInt("threads-${weight.hash}",best.threads)
                     .putBoolean("compact-${weight.hash}",best.compact)
+                    .putFloat("speed-"+weight.hash,scores.maxOf { it.second }.toFloat())
                     .putString("bench-${weight.hash}",summary).apply()
                 summary
             } finally { engine.releaseCpu() }
@@ -66,8 +67,8 @@ suspend fun prepareLocalText(context:Context,model:Model) = withContext(Dispatch
     val weight=deviceCatalog.find { it.name==model.modelId && it.projector==null } ?: return@withContext
     if (!weight.ready(context.noBackupFilesDir)) return@withContext
     val prefs=context.getSharedPreferences("offline-model",0)
-    if (prefs.getString("mode","AUTO") !in listOf("AUTO","CPU") ||
-        prefs.getString("performance","auto")=="eco") return@withContext
+    if (!prefs.getBoolean("quickLocal",false) && (prefs.getString("mode","AUTO") !in listOf("AUTO","CPU") ||
+        prefs.getString("performance","auto")=="eco")) return@withContext
     val ram=ActivityManager.MemoryInfo()
     context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(ram)
     if (ram.lowMemory || ram.availMem < weight.bytes*2+900000000L) return@withContext
@@ -79,4 +80,24 @@ suspend fun prepareLocalText(context:Context,model:Model) = withContext(Dispatch
     } catch (_: UnsatisfiedLinkError) {
         // Leave reporting to the explicit generation request.
     } finally { DeviceProvider.lock.unlock() }
+}
+
+// Stable across turns. A change in free RAM alone must not cause model churn.
+internal fun fastestText(weights:List<DeviceWeight>, tools:Boolean, speed:(DeviceWeight)->Float): DeviceWeight? =
+    weights.filter { it.projector==null && (!tools || it.family=="Qwen") }
+        .sortedWith(compareByDescending<DeviceWeight> { speed(it) }
+            .thenByDescending { it.family=="Qwen" && it.bytes<=600_000_000L }
+            .thenBy { it.bytes }).firstOrNull()
+
+fun automaticText(context:Context, models:List<Model>, selected:Model):Model {
+    val prefs=context.getSharedPreferences("offline-model",0)
+    if (!prefs.getBoolean("quickLocal",false) ||
+        deviceCatalog.none { it.name==selected.modelId && it.projector==null }) return selected
+    val installed=deviceCatalog.filter { w ->
+        models.any { it.modelId==w.name } && w.ready(context.noBackupFilesDir)
+    }
+    val best=fastestText(installed,prefs.getBoolean("localTools",false)) {
+        prefs.getFloat("speed-"+it.hash,0f)
+    }
+    return models.firstOrNull { it.modelId==best?.name } ?: selected
 }

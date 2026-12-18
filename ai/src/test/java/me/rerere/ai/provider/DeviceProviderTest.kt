@@ -11,6 +11,15 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class DeviceProviderTest {
+    @Test fun quickTextRouting() {
+        val q=deviceCatalog.first { it.family=="Qwen" && it.bytes<500000000L }
+        val other=deviceCatalog.first { it.projector==null && it.family!="Qwen" }
+        val choices=listOf(other,q,deviceCatalog.first { it.projector!=null })
+        assertEquals(q, fastestText(choices,false) { 0f })
+        assertEquals(other, fastestText(choices,false) { if(it==q) 3f else 9f })
+        assertEquals(q, fastestText(choices,true) { if(it==q) 3f else 9f })
+        assertNull(fastestText(listOf(other),true) { 0f })
+    }
     @Test fun catalogUsesPinnedOfficialWeights() {
         for (w in deviceCatalog.flatMap { listOfNotNull(it,it.projector) }) {
             assertTrue(w.owner in setOf("unsloth","Qwen","ggml-org","mradermacher"))

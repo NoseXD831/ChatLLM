@@ -63,3 +63,9 @@ Las herramientas locales son opcionales en Proveedores → Local para Qwen3 de t
 - [Phi-4 mini](https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF) ofrece Q4_K_M de 2,49 GB con licencia MIT. Hay que comprobar sus tokens de control y memoria en ARM64.
 
 El registro de arquitecturas de llama.cpp b6000 incluye gemma3, lfm2 y phi3. No se ofrecen descargas adicionales hasta comprobar las variantes. El motor actual no usa QNN ni Hexagon.
+
+### Texto local rápido
+
+En Configuración → Proveedores → Local, activa Texto local rápido y selecciona un modelo local de texto en el chat. El selector del chat conserva la preferencia manual. El modelo efectivo aparece en Última respuesta. La precarga y cada turno usan la misma selección. Para comparar modelos vuelve a ejecutar Medir CPU y optimizar en cada uno tras actualizar. El criterio es tokens por segundo de generación, sin contar la carga ni evaluar la calidad. Si activas herramientas se prioriza la compatibilidad con Qwen. Sin mediciones se prefiere un Qwen ligero y después el de menor tamaño.
+
+El modo usa llama.cpp en CPU y conserva los ajustes manuales para cuando lo desactives. La caché caduca tras 15 minutos de inactividad. Android, la presión de memoria, la temperatura, otra carga o la cancelación pueden liberarla antes. El modo no inicia servidores, no descarga modelos y no sustituye los proveedores cloud, el respaldo manual sin red, Ollama ni visión.

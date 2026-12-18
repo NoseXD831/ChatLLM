@@ -69,6 +69,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
     val scope = rememberCoroutineScope()
     var measuring by remember { mutableStateOf<DeviceWeight?>(null) }
     var benchError by remember { mutableStateOf(false) }
+    var quick by remember { mutableStateOf(prefs.getBoolean("quickLocal",false)) }
     var localTools by remember { mutableStateOf(prefs.getBoolean("localTools",false)) }
     var performance by remember { mutableStateOf(prefs.getString("performance","auto")) }
     var mode by remember { mutableStateOf(prefs.getString("mode","AUTO")) }
@@ -101,6 +102,17 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
     LaunchedEffect(supported) { if (supported) sync() }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp)
         .padding(bottom=bottom + 20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if (supported) {
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Switch(checked=quick,onCheckedChange={ value ->
+                            quick=value
+                            prefs.edit().putBoolean("quickLocal",value).apply()
+                        })
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.quick_local))
+                    }
+                    Text(stringResource(R.string.quick_local_help),style=MaterialTheme.typography.bodySmall)
+                }
                 val groups = deviceCatalog.filter { it.quant == "Q4_K_M" || it.ready(dir) }.groupBy { it.family }
                 groups.forEach { (family, entries) ->
                     val shown = entries.filter { family.contains(query,true) || it.name.contains(query,true) }
@@ -185,6 +197,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                         })
                         Text(stringResource(R.string.local_authorize))
                     }
+                    if (!quick) {
                     Text(stringResource(R.string.performance_cpu),style=MaterialTheme.typography.titleMedium)
                     val names=androidx.compose.ui.res.stringArrayResource(R.array.cpu_modes)
                     listOf("auto","eco","balanced","fast").chunked(2).forEachIndexed { i,row ->
@@ -211,6 +224,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                         }
                     }
                     Text(stringResource(R.string.acc_info),style=MaterialTheme.typography.bodySmall)
+                    }
                     prefs.getString("lastRun",null)?.let {
                         Text(stringResource(R.string.acc_last,it),style=MaterialTheme.typography.labelMedium)
                     }
