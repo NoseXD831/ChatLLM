@@ -21,7 +21,10 @@ data class DeviceWeight(val size: String, val revision: String, val bytes: Long,
     val url = remote ?: "https://huggingface.co/$owner/$base-GGUF/resolve/$revision/$base-$quant.gguf"
     val total get() = bytes + (projector?.bytes ?: 0L)
     fun ready(dir: File): Boolean = file(dir).length() == bytes && projector?.ready(dir) != false
-    fun model() = Model(modelId=name,displayName=name,contextLength=4096,
+    fun model() = Model(abilities=when(family) {
+        "Qwen" -> listOf(ModelAbility.TOOL,ModelAbility.REASONING)
+        else -> emptyList()
+    },modelId=name,displayName=name,contextLength=4096,
         inputModalities=if (projector == null) listOf(Modality.TEXT) else listOf(Modality.TEXT, Modality.IMAGE))
     fun file(dir: File) = File(dir, "$name.gguf")
 }
@@ -76,6 +79,7 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
         last = System.nanoTime()
         if (tokens++ == 0) first = last
     }
+    external fun configure(threads:Int, compact:Boolean, budget:Int=0)
     external fun releaseCpu()
     external fun generateVisual(file: String, prompt: ByteArray, limit: Int, temperature: Float,
         projector: String, images: Array<ByteArray>): Int
@@ -94,13 +98,31 @@ internal fun gpuLayers(mode: Acceleration, constrained: Boolean): Int = when {
 
 internal class DeviceProvider(private val dir: File, private val context: android.content.Context? = null) : Provider<ProviderSetting.OpenAI> {
     companion object {
-        private val lock = Mutex()
+        internal val lock = Mutex()
         private val maintenance = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var eviction: Job? = null
         private val cleanup = DeviceEngine { false }
         private var loaded = false
 
-        private fun release() {
+        internal fun prepare(weight:DeviceWeight, context:android.content.Context, active:()->Boolean) {
+            if (loaded) return
+            System.loadLibrary("chatllm")
+            val config=profile(context,weight,false)
+            val engine=DeviceEngine { active() }
+            engine.configure(config.threads,config.compact)
+            loaded=true
+            // Zero output tokens. No user messages enter the warm-up request.
+            try {
+                if (engine.generate(weight.file(context.noBackupFilesDir).path, " ".encodeToByteArray(),0,0f)<0) release()
+            } finally {
+                eviction?.cancel()
+                eviction=maintenance.launch {
+                    delay(300_000)
+                    lock.withLock { ensureActive(); release() }
+                }
+            }
+        }
+        internal fun release() {
             if (loaded) cleanup.releaseCpu()
             loaded = false
         }
@@ -124,13 +146,14 @@ internal class DeviceProvider(private val dir: File, private val context: androi
 
     override suspend fun generateText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
                                       params: TextGenerationParams): TextGenerationResult {
-        val text = StringBuilder()
-        var reason: String? = null
-        streamText(providerSetting, messages, params).collect {
-            if (it is StreamChunk.TextDelta) text.append(it.text)
-            if (it is StreamChunk.Finish) reason = it.finishReason
+        val handler=me.rerere.ai.ui.StreamChunkHandler(params.model)
+        var output=listOf(UIMessage.assistant("").copy(parts=emptyList()))
+        var reason:String?=null
+        streamText(providerSetting,messages,params).collect {
+            output=handler.handle(output,it)
+            if(it is StreamChunk.Finish) reason=it.finishReason
         }
-        return TextGenerationResult(Uuid.random().toString(),params.model.modelId,UIMessage.assistant(text.toString()),reason)
+        return TextGenerationResult(Uuid.random().toString(),params.model.modelId,output.last(),reason)
     }
 
     override suspend fun streamText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
@@ -148,9 +171,13 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                 val turns = weight.turns(messages)
                 val images = turns.flatMap { it.images }.associateWith { requireNotNull(context).visualInput(it) }
                 val id = Uuid.random().toString()
-                send(StreamChunk.TextStart(id))
-                val engine = DeviceEngine { bytes ->
-                    isActive && (bytes.isEmpty() || trySendBlocking(StreamChunk.TextDelta(id,bytes.decodeToString())).isSuccess)
+                val thinking=weight.family=="DeepSeek" || (params.maxTokens ?: 768) >= 16 && weight.thinking(params.reasoningLevel,turns.lastOrNull { it.role=="user" }?.body.orEmpty())
+                val tools=if (weight.family=="Qwen") params.tools else emptyList()
+                val instructions=tools.localInstructions()
+                val chunks=LocalChunks(id,thinking,tools) { trySendBlocking(it).getOrThrow() }
+                val engine=DeviceEngine { bytes ->
+                    if (isActive && bytes.isNotEmpty()) chunks.append(bytes.decodeToString())
+                    isActive
                 }
                 val prefs = context?.getSharedPreferences("offline-model", 0)
                 val mode = Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
@@ -165,12 +192,12 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                     release()
                     error(requireNotNull(context).getString(me.rerere.ai.R.string.device_memory_low))
                 }
-                var layers = gpuLayers(mode, constrained || weight.projector != null || weight.family == "DeepSeek")
+                var layers = gpuLayers(mode, thinking || tools.isNotEmpty() || constrained || weight.projector != null || weight.family == "DeepSeek")
                 if (layers > 0) release()
                 var result: Int
                 do {
                     ensureActive()
-                    val input = weight.prompt(turns).encodeToByteArray()
+                    val input = weight.prompt(turns,thinking,instructions,params.reasoningLevel.effort).encodeToByteArray()
                     val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
                     val temperature = if (images.isNotEmpty() && weight.family == "Qwen3-VL")
                         (params.temperature ?: 0.2f).coerceIn(0f,0.4f) else params.temperature ?: 0.6f
@@ -186,6 +213,8 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                     if (weight.projector == null && (result == -4 || result == -1) && engine.tokens == 0) {
                         ensureActive()
                         layers = 0
+                        val tuning=profile(context,weight,hot)
+                        engine.configure(tuning.threads,tuning.compact,if (thinking) localBudget(params.reasoningLevel) else 0)
                         loaded = true
                         result = engine.generate(file.path,input,limit,temperature)
                     }
@@ -203,8 +232,8 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                 val speed = if (engine.last > engine.first)
                     " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
                 prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$ttft$speed")?.apply()
-                send(StreamChunk.TextEnd(id))
-                send(StreamChunk.Finish(if (result == 1) "length" else "stop",id,weight.name))
+                val called=chunks.finish(result==0)
+                send(StreamChunk.Finish(if(called) "tool_calls" else if (result == 1) "length" else "stop",id,weight.name))
             } finally {
                 if (!retain) release()
                 else eviction = maintenance.launch {

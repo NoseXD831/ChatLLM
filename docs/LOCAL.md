@@ -43,3 +43,23 @@ El binario ARM64 incluido se reconstruye en Linux con Android NDK 28.2.13676358 
 Para instalaciones anteriores se mantienen los Q8 de [Qwen3 0.6B](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF) y [Qwen3 1.7B](https://huggingface.co/Qwen/Qwen3-1.7B-GGUF). Las descargas nuevas del modelo de lenguaje son Q4_K_M. Los Q8 que ya estén en el teléfono permanecen disponibles hasta que los elimines. Para cambiar a Q4, descarga esa variante y selecciónala en el chat. No se distribuyen dentro del APK.
 
 La prueba DeviceProviderTest.realDeviceStream requiere CHATLLM_WEIGHTS apuntando al directorio con Qwen3-0.6B.gguf y la versión JNI compilada para el anfitrión en ai/src/testDebug/jniLibs. Sin modelo se omite.
+
+## Ajuste de rendimiento en el dispositivo
+
+Para medir, abre Proveedores → Local, expande una familia de texto instalada y pulsa **Medir CPU y optimizar**. Cierra otros chats activos y deja enfriar el teléfono. El ensayo usa una consulta fija sin datos de usuario, mide hasta 16 tokens por candidato y guarda el rendimiento de generación por modelo. La comparación incluye entre dos y cuatro hilos según el hardware y dos configuraciones de caché, F16 y Flash Attention con Q8. No puntúa el tiempo de carga ni compara GPU. El resultado puede variar con la carga térmica. La caché Q8 es la opción inicial antes de medir. Los perfiles manuales cambian los hilos sin descartar la elección de caché de la prueba.
+
+Automático usa dos hilos antes de medir y la combinación elegida después de medir. Ahorro evita la precarga y limita a dos hilos. Equilibrado solicita tres y Rendimiento cuatro, sujetos a los núcleos disponibles. El estado térmico grave reduce la carga al inicio del turno. La precarga de texto se limita a CPU con memoria disponible y sin altas temperaturas. El modelo se libera tras cinco minutos sin actividad o ante presión de memoria. Los ajustes de caché afectan al contexto, la cuantización de los archivos sigue siendo Q4_K_M.
+
+## Razonamiento y herramientas
+
+En Qwen3 de texto usa el control de razonamiento del chat. Desactivado solicita respuesta directa. Automático reconoce mensajes largos y palabras como «analiza» o «paso a paso». En Qwen3, Bajo, Medio y Alto permiten hasta 48, 160 y 320 tokens de razonamiento. Automático usa hasta 96 cuando se activa. El motor reserva aproximadamente la mitad del espacio disponible para la respuesta final y puede cerrar antes el bloque. DeepSeek R1 usa su formato propio. Los turnos con razonamiento o herramientas usan CPU incluso si se selecciona GPU.
+
+Las herramientas locales son opcionales en Proveedores → Local para Qwen3 de texto. Se mantienen los permisos del agente y de la tarea. Para probar, usa Preguntarme y una lectura de archivo. Una petición debe ser una única llamada estructurada válida. Los modelos pequeños pueden generar texto en vez de una llamada válida. Activar herramientas añade sus definiciones al contexto y puede aumentar la latencia o superar la ventana. MCP y búsqueda pueden utilizar la red.
+
+## Candidatos investigados
+
+- [Gemma 3 1B IT](https://huggingface.co/unsloth/gemma-3-1b-it-GGUF) ofrece Q4_K_M de 806 MB. Se requieren los términos de Gemma y una plantilla de conversación específica.
+- [LFM2 350M](https://huggingface.co/LiquidAI/LFM2-350M-GGUF) requiere comprobar la licencia de Liquid AI y la caché híbrida. La variante optimizada para HIP no es una validación de Android.
+- [Phi-4 mini](https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF) ofrece Q4_K_M de 2,49 GB con licencia MIT. Hay que comprobar sus tokens de control y memoria en ARM64.
+
+El registro de arquitecturas de llama.cpp b6000 incluye gemma3, lfm2 y phi3. No se ofrecen descargas adicionales hasta comprobar las variantes. El motor actual no usa QNN ni Hexagon.

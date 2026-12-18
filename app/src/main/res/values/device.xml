@@ -14,4 +14,10 @@
 <string name="acc_last">Last reply · %1$s</string>
 <string name="visual_model">Images and text · CPU</string>
 <string name="text_model">Text · CPU / Vulkan</string>
+<string name="measure_cpu">Test and optimize CPU</string>
+<string name="measure_error">Test failed. Check temperature and memory.</string>
+<string name="local_authorize">Allow tools for text Qwen3 under agent permissions</string>
+<string name="performance_cpu">CPU performance</string>
+<string name="cpu_help">Automatic uses the fastest result per model. Compares thread counts and F16 cache against Flash Attention with Q8. Measures generation, excluding load time. May heat your device.</string>
+<string-array name="cpu_modes"><item>Automatic</item><item>Battery saver</item><item>Balanced</item><item>Performance</item></string-array>
 </resources>

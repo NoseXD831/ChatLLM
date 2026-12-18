@@ -8,20 +8,37 @@
 
 #if !defined(CHAT_VISION) && !defined(CHAT_VK)
 #define CHAT_CPU
+#include <ggml-cpu.h>
 // All accesses are serialized by DeviceProvider.lock.
 struct Resident {
     std::string path;
     std::unique_ptr<llama_model,decltype(&llama_model_free)> model{nullptr,llama_model_free};
+    std::unique_ptr<ggml_threadpool,decltype(&ggml_threadpool_free)> pool{nullptr,ggml_threadpool_free};
     std::unique_ptr<llama_context,decltype(&llama_free)> ctx{nullptr,llama_free};
     std::vector<llama_token> prefix;
     void clear() {
         ctx.reset();
+        pool.reset();
         model.reset();
         path.clear();
         prefix.clear();
     }
 };
 static Resident cache;
+static int workers = 3;
+static bool compact = false;
+static int thinkingLimit = 0;
+extern "C" JNIEXPORT void JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_configure(JNIEnv*, jobject, jint threads, jboolean flash, jint budget) {
+    thinkingLimit = budget;
+    if (compact != bool(flash) || workers != threads) {
+        workers = std::clamp<int>(threads,1,6);
+        cache.ctx.reset();
+        cache.prefix.clear();
+        compact = flash;
+    }
+    if (cache.ctx) llama_set_n_threads(cache.ctx.get(),workers,workers);
+}
 extern "C" JNIEXPORT void JNICALL
 Java_me_rerere_ai_provider_DeviceEngine_releaseCpu(JNIEnv*, jobject) { cache.clear(); }
 #endif
@@ -97,8 +114,19 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     auto cp = llama_context_default_params();
     cp.n_ctx=4096; cp.n_batch=128; cp.n_threads=3; cp.n_threads_batch=3;
 #ifdef CHAT_CPU
+    cp.n_threads=workers;
+    cp.n_threads_batch=workers;
+    cp.flash_attn=compact;
+    if (compact) cp.type_k=cp.type_v=GGML_TYPE_Q8_0;
     auto &ctx=cache.ctx;
-    if (!ctx) ctx.reset(llama_init_from_model(model.get(),cp));
+    if (!ctx) {
+        auto params=ggml_threadpool_params_default(workers);
+        params.poll=0;
+        cache.pool.reset(ggml_threadpool_new(&params));
+        if (!cache.pool) return -1;
+        ctx.reset(llama_init_from_model(model.get(),cp));
+        if (ctx) llama_attach_threadpool(ctx.get(),cache.pool.get(),nullptr);
+    }
 #else
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
         llama_init_from_model(model.get(),cp),llama_free);
@@ -163,14 +191,44 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     } else llama_sampler_chain_add(sampler.get(),llama_sampler_init_greedy());
     std::string pending;
-    for (int i=0;i<std::min<int>(4096-n,limit);++i) {
-        auto t=llama_sampler_sample(sampler.get(),ctx.get(),-1);
+    const int available=std::min<int>(4096-n,limit);
+#ifdef CHAT_CPU
+    // Reserve final answer space. Feed the delimiter through decode so that the
+    // model sees the same sequence as the UI and the next prompt cache.
+    const int cutoff=std::min<int>(thinkingLimit,available/2);
+    std::vector<llama_token> close(16);
+    std::string suffix;
+    bool reasoning=cutoff>0;
+    if (reasoning) {
+        const std::string delimiter="\n</think>\n\n";
+        int count=llama_tokenize(vocab,delimiter.data(),delimiter.size(),close.data(),close.size(),false,true);
+        if (count<=0 || count>=(available-cutoff)) return -2;
+        close.resize(count);
+    }
+    size_t forced=0;
+#endif
+    for (int i=0;i<available;++i) {
+        llama_token t;
+#ifdef CHAT_CPU
+        if (reasoning && i>=cutoff && forced<close.size()) {
+            t=close[forced++];
+            llama_sampler_accept(sampler.get(),t);
+        } else
+#endif
+        t=llama_sampler_sample(sampler.get(),ctx.get(),-1);
         if (llama_vocab_is_eog(vocab,t)) return 0;
         env->CallVoidMethod(self,token);
         if (env->ExceptionCheck()) return -3;
         char piece[2048];
-        int len=llama_token_to_piece(vocab,t,piece,sizeof(piece),0,false);
+        int len=llama_token_to_piece(vocab,t,piece,sizeof(piece),0,true);
         if (len<0) return -1;
+#ifdef CHAT_CPU
+        if (reasoning) {
+            suffix.append(piece,len);
+            if (suffix.find("</think>")!=std::string::npos) reasoning=false;
+            if (suffix.size()>10) suffix.erase(0,suffix.size()-10);
+        }
+#endif
         pending.append(piece,len);
         // Byte fallback tokens can split a UTF-8 character across calls.
         size_t k=pending.size();

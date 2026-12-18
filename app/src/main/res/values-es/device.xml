@@ -14,4 +14,10 @@
 <string name="acc_last">Última respuesta · %1$s</string>
 <string name="visual_model">Imágenes y texto · CPU</string>
 <string name="text_model">Texto · CPU / Vulkan</string>
+<string name="measure_cpu">Medir CPU y optimizar</string>
+<string name="measure_error">No se pudo terminar la prueba. Revisa la memoria y la temperatura.</string>
+<string name="local_authorize">Permitir herramientas en Qwen3 de texto según los permisos del agente</string>
+<string name="performance_cpu">Rendimiento de CPU</string>
+<string name="cpu_help">Automático usa el resultado más rápido por modelo. La prueba compara hilos y caché F16 frente a Flash Attention con Q8. Mide generación, no carga. Puede calentar el dispositivo.</string>
+<string-array name="cpu_modes"><item>Automático</item><item>Ahorro</item><item>Equilibrado</item><item>Rendimiento</item></string-array>
 </resources>

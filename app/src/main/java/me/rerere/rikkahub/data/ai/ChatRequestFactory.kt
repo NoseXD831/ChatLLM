@@ -110,6 +110,9 @@ class ChatRequestFactory(
             ?: throw IllegalStateException("No chat model selected")
         val model = offlineChoice(context, settings.providers, selected)
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
+        val local = provider.id == me.rerere.ai.provider.deviceId
+        val enabled = local && context.devicePrefs().getBoolean("localTools",false) &&
+            me.rerere.ai.provider.deviceCatalog.any { it.name == model.modelId && it.family == "Qwen" }
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -119,13 +122,20 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (provider.id == me.rerere.ai.provider.deviceId) emptyList() else chatToolFactory.createTools(
+            tools = if (local && !enabled) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
-            ),
+            ).let { tools ->
+                if (!local) tools else tools.map { tool ->
+                    tool.copy(execute={ args ->
+                        check(context.devicePrefs().getBoolean("localTools",false)) { "Local tools disabled" }
+                        tool.execute(args)
+                    })
+                }
+            },
         )
     }
 

@@ -67,6 +67,10 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
     val dir = context.noBackupFilesDir
     val prefs = context.devicePrefs()
     val scope = rememberCoroutineScope()
+    var measuring by remember { mutableStateOf<DeviceWeight?>(null) }
+    var benchError by remember { mutableStateOf(false) }
+    var localTools by remember { mutableStateOf(prefs.getBoolean("localTools",false)) }
+    var performance by remember { mutableStateOf(prefs.getString("performance","auto")) }
     var mode by remember { mutableStateOf(prefs.getString("mode","AUTO")) }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var active by remember { mutableStateOf<DeviceWeight?>(null) }
@@ -80,7 +84,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
         vm.updateSettings { settings ->
             val old = settings.providers.find { it.id == deviceId }
             val models = installed.map { w ->
-                old?.models?.find { it.modelId == w.name }
+                old?.models?.find { it.modelId == w.name }?.copy(abilities=w.model().abilities)
                     ?: w.model()
             }
             val others = settings.providers.filterNot { it.id == deviceId }
@@ -127,9 +131,26 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                                 Checkbox(checked=backup==w.name,onCheckedChange={ choose(if (it) w.name else null) })
                                 Text(stringResource(R.string.device_auto))
                             }
-                            TextButton(onClick={ remove=w },enabled=active==null) { Text(stringResource(R.string.device_delete)) }
+                            if (w.projector==null) {
+                                TextButton(enabled=active==null && (measuring==null || measuring==w),onClick={
+                                    if (measuring==w) job?.cancel() else {
+                                        measuring=w; progress=0; benchError=false
+                                        job=scope.launch {
+                                            try {
+                                                benchmarkCpu(context,w) { progress=it }
+                                            } catch(e:CancellationException) { throw e }
+                                            catch (_:Exception) { benchError=true }
+                                            finally { measuring=null }
+                                        }
+                                    }
+                                }) { Text(if (measuring==w) stringResource(android.R.string.cancel)+" $progress%" else stringResource(R.string.measure_cpu)) }
+                                prefs.getString("bench-${w.hash}",null)?.let {
+                                    Text(it,style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            TextButton(onClick={ remove=w },enabled=active==null && measuring==null) { Text(stringResource(R.string.device_delete)) }
                         }
-                        else -> Button(enabled=active==null,onClick={
+                        else -> Button(enabled=active==null && measuring==null,onClick={
                             active=w; progress=0; error=false
                             job=scope.launch {
                                 try {
@@ -151,11 +172,32 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                     }
                 }
                 }
+                if (benchError) Text(stringResource(R.string.measure_error),color=MaterialTheme.colorScheme.error)
                 if (error) Text(stringResource(R.string.device_error),color=MaterialTheme.colorScheme.error)
                 if ("Ollama".contains(query,true)) ollama()
                 HorizontalDivider()
                 Text(stringResource(if (supported) R.string.device_help else R.string.device_arm))
                 if (supported) {
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=localTools,onCheckedChange={
+                            localTools=it
+                            prefs.edit().putBoolean("localTools",it).apply()
+                        })
+                        Text(stringResource(R.string.local_authorize))
+                    }
+                    Text(stringResource(R.string.performance_cpu),style=MaterialTheme.typography.titleMedium)
+                    val names=androidx.compose.ui.res.stringArrayResource(R.array.cpu_modes)
+                    listOf("auto","eco","balanced","fast").chunked(2).forEachIndexed { i,row ->
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            row.forEachIndexed { j,value ->
+                                FilterChip(selected=performance==value,onClick={
+                                    performance=value
+                                    prefs.edit().putString("performance",value).apply()
+                                },label={ Text(names[i*2+j]) })
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.cpu_help),style=MaterialTheme.typography.bodySmall)
                     val labels = listOf(stringResource(R.string.acc_auto),"CPU","GPU · Vulkan",stringResource(R.string.acc_mix))
                     Text(stringResource(R.string.acc_title), style=MaterialTheme.typography.titleMedium)
                     Acceleration.entries.chunked(2).forEach { pair ->

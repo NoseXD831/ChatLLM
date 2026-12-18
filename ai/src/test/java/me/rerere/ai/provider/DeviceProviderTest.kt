@@ -82,9 +82,17 @@ class DeviceProviderTest {
             listOf(UIMessage.user(prompt)), TextGenerationParams(model=model,temperature=0f,maxTokens=32)
         ).message.toText()
         assertEquals(text,reply("What is 2 + 2?"))
-        val different = reply("Name a fruit.")
+        val different = reply("What is 3 + 5? Respond with just the number.")
         DeviceEngine { false }.releaseCpu()
-        assertEquals(different,reply("Name a fruit."))
+        assertEquals(different,reply("What is 3 + 5? Respond with just the number."))
         assertTrue(text.isNotBlank())
+        if (model.modelId.startsWith("Qwen3-")) {
+            val thought = provider.streamText(setting, listOf(UIMessage.user("What is 2 + 2?")),
+                TextGenerationParams(model=model,temperature=0f,maxTokens=128,
+                    reasoningLevel=me.rerere.ai.core.ReasoningLevel.LOW)).toList()
+            assertTrue(thought.any { it is StreamChunk.ReasoningDelta })
+            assertTrue(thought.any { it is StreamChunk.ReasoningEnd })
+            assertTrue(thought.any { it is StreamChunk.TextDelta })
+        }
     }
 }
