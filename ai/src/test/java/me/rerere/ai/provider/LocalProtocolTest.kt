@@ -7,6 +7,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalProtocolTest {
+    @Test fun repeatedParagraphIsSuppressed() {
+        val sentence="El descubrimiento de América fue posible gracias a la exploración de los navegantes de los países europeos."
+        val guard=ParagraphGuard()
+        val out=StringBuilder()
+        (sentence+"\n\n"+sentence).chunked(7).forEach { guard.accept(it) { s -> out.append(s) } }
+        assertTrue(guard.repeated)
+        assertEquals(sentence,out.toString().trim())
+    }
+    @Test fun contextKeepsLatestQuestion() {
+        fun turn(role:String)=DeviceTurn(role,role,emptyList())
+        val list=mutableListOf(turn("system"),turn("user"),turn("assistant"),turn("user"),turn("tool"))
+        assertTrue(list.dropOldExchange())
+        assertEquals(listOf("system","user","tool"),list.map { it.role })
+        assertFalse(list.dropOldExchange())
+    }
     private val allowed=Tool("workspace_read_file","read",parameters={
         InputSchema.Obj(buildJsonObject { putJsonObject("path") { put("type","string") } },listOf("path"))
     },execute={ error("Parser must never execute tools") })

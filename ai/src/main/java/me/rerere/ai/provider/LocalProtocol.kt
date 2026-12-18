@@ -66,7 +66,12 @@ internal class LocalChunks(private val id:String, thinking:Boolean, private val 
         reasoningStarted=true
         emit(StreamChunk.ReasoningDelta(id,s))
     }
+    private val guard=ParagraphGuard()
+    val repeated get()=guard.repeated
     private fun text(s:String) {
+        guard.accept(s,::writeDelta)
+    }
+    private fun writeDelta(s:String) {
         if (s.isEmpty()) return
         if (!writing) emit(StreamChunk.TextStart(id))
         writing=true
@@ -94,6 +99,7 @@ internal class LocalChunks(private val id:String, thinking:Boolean, private val 
         pending.clear()
     }
     fun finish(complete:Boolean): Boolean {
+        guard.flush(::writeDelta)
         if (reasoning) {
             thought(pending.toString())
             if (reasoningStarted) emit(StreamChunk.ReasoningEnd(id))
@@ -132,4 +138,54 @@ internal fun localBudget(level: ReasoningLevel) = when(level) {
     ReasoningLevel.XHIGH -> 512
     ReasoningLevel.MAX -> 768
     else -> 96 // DeepSeek R1 uses a thinking template even when effort is unavailable.
+}
+
+// Only discard old context in the request copy. Keep system instructions,
+// the latest question and subsequent tool results together.
+internal fun MutableList<DeviceTurn>.dropOldExchange():Boolean {
+    val lastUser=indexOfLast { it.role=="user" }
+    val first=indexOfFirst { it.role!="system" }
+    if (first !in 0 until lastUser) return false
+    do {
+        removeAt(first)
+    } while (first<size && this[first].role !in listOf("user","system"))
+    return true
+}
+
+internal class ParagraphGuard {
+    private val line=StringBuilder()
+    private var previous=""
+    private var held=0
+    var repeated=false
+        private set
+    fun accept(delta:String, emit:(String)->Unit) {
+        val output=StringBuilder()
+        for (c in delta) {
+            if (repeated) break
+            if (c=='\n') {
+                flush { output.append(it) }
+                if (line.isNotEmpty()) previous=line.toString().takeIf { it.length in 80..2048 }.orEmpty()
+                line.clear()
+                output.append(c)
+                continue
+            }
+            val pos=line.length
+            if (pos<=2048) line.append(c)
+            if (pos==held && previous.getOrNull(pos)==c) {
+                held++
+                if (held==previous.length) {
+                    repeated=true
+                    held=0
+                }
+            } else {
+                flush { output.append(it) }
+                output.append(c)
+            }
+        }
+        if (output.isNotEmpty()) emit(output.toString())
+    }
+    fun flush(emit:(String)->Unit) {
+        if (held>0) emit(previous.take(held))
+        held=0
+    }
 }

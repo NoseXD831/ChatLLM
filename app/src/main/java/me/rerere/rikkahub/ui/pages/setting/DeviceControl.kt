@@ -69,6 +69,12 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
     val scope = rememberCoroutineScope()
     var measuring by remember { mutableStateOf<DeviceWeight?>(null) }
     var benchError by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf(prefs.getString("pinned",null)) }
+    val resident by residentLocalModel.collectAsState()
+    fun selectPin(name:String?) {
+        pin=name
+        pinLocalModel(context,name)
+    }
     var quick by remember { mutableStateOf(prefs.getBoolean("quickLocal",false)) }
     var localTools by remember { mutableStateOf(prefs.getBoolean("localTools",false)) }
     var performance by remember { mutableStateOf(prefs.getString("performance","auto")) }
@@ -104,7 +110,22 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
         .padding(bottom=bottom + 20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 if (supported) {
                     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                        Switch(checked=quick,onCheckedChange={ value ->
+                        val installed=deviceCatalog.filter { it.ready(dir) }
+                        Switch(checked=pin!=null,enabled=installed.isNotEmpty() || pin!=null,onCheckedChange={
+                            selectPin(if (it) installed.firstOrNull()?.name else null)
+                        })
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.llama_enable))
+                    }
+                    Text(stringResource(R.string.llama_hint),style=MaterialTheme.typography.bodySmall)
+                    if (pin!=null) {
+                        deviceCatalog.filter { it.ready(dir) }.forEach { w ->
+                            FilterChip(selected=pin==w.name,onClick={selectPin(w.name)},label={Text(w.name)})
+                        }
+                        Text(stringResource(if (resident==pin) R.string.llama_ready else R.string.llama_wait))
+                    }
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Switch(enabled=pin==null,checked=quick && pin==null,onCheckedChange={ value ->
                             quick=value
                             prefs.edit().putBoolean("quickLocal",value).apply()
                         })
@@ -197,7 +218,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                         })
                         Text(stringResource(R.string.local_authorize))
                     }
-                    if (!quick) {
+                    if (!quick && pin==null) {
                     Text(stringResource(R.string.performance_cpu),style=MaterialTheme.typography.titleMedium)
                     val names=androidx.compose.ui.res.stringArrayResource(R.array.cpu_modes)
                     listOf("auto","eco","balanced","fast").chunked(2).forEachIndexed { i,row ->
@@ -236,6 +257,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                 if (w.file(dir).delete()) {
                     w.projector?.file(dir)?.delete()
                     if (backup==w.name) choose(null)
+                    if (pin==w.name) selectPin(null)
                     sync()
                 }
                 remove=null

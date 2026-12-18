@@ -81,6 +81,7 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
     }
     external fun configure(threads:Int, compact:Boolean, budget:Int=0)
     external fun releaseCpu()
+    external fun releaseVisual()
     external fun generateVisual(file: String, prompt: ByteArray, limit: Int, temperature: Float,
         projector: String, images: Array<ByteArray>): Int
     external fun generateVk(file: String, prompt: ByteArray, limit: Int, temperature: Float, layers: Int): Int
@@ -103,20 +104,41 @@ internal class DeviceProvider(private val dir: File, private val context: androi
         private var eviction: Job? = null
         private val cleanup = DeviceEngine { false }
         private var loaded = false
+        private var visualLoaded=false
+        val resident=MutableStateFlow<String?>(null)
+        fun reload(context:android.content.Context) {
+            maintenance.launch {
+                lock.withLock {
+                    eviction?.cancel()
+                    release()
+                }
+                val name=context.getSharedPreferences("offline-model",0).getString("pinned",null)
+                deviceCatalog.find { it.name==name }?.let { prepareLocalText(context,it.model()) }
+            }
+        }
 
         internal fun prepare(weight:DeviceWeight, context:android.content.Context, active:()->Boolean) {
-            if (loaded) return
+            if (resident.value==weight.name) return
+            release()
             System.loadLibrary("chatllm")
             val config=profile(context,weight,false)
             val engine=DeviceEngine { active() }
             engine.configure(config.threads,config.compact)
-            loaded=true
             // Zero output tokens. No user messages enter the warm-up request.
             try {
-                if (engine.generate(weight.file(context.noBackupFilesDir).path, " ".encodeToByteArray(),0,0f)<0) release()
+                val dir=context.noBackupFilesDir
+                val status=if (weight.projector!=null) {
+                    System.loadLibrary("chatvision")
+                    visualLoaded=true
+                    engine.generateVisual(weight.file(dir).path,byteArrayOf(),0,0f,weight.projector.file(dir).path,emptyArray())
+                } else {
+                    loaded=true
+                    engine.generate(weight.file(dir).path," ".encodeToByteArray(),0,0f)
+                }
+                if (status<0) release() else resident.value=weight.name
             } finally {
                 eviction?.cancel()
-                eviction=maintenance.launch {
+                if (context.getSharedPreferences("offline-model",0).getString("pinned",null)!=weight.name) eviction=maintenance.launch {
                     delay(if (context.getSharedPreferences("offline-model",0).getBoolean("quickLocal",false)) 900_000L else 300_000L)
                     lock.withLock { ensureActive(); release() }
                 }
@@ -124,6 +146,9 @@ internal class DeviceProvider(private val dir: File, private val context: androi
         }
         internal fun release() {
             if (loaded) cleanup.releaseCpu()
+            if (visualLoaded) cleanup.releaseVisual()
+            visualLoaded=false
+            resident.value=null
             loaded = false
         }
     }
@@ -168,19 +193,25 @@ internal class DeviceProvider(private val dir: File, private val context: androi
             var retain = false
             val prefs = context?.getSharedPreferences("offline-model", 0)
             try {
-                if (weight.projector != null) release()
+                if (resident.value!=weight.name) release()
+                val pinned=prefs?.getString("pinned",null)==weight.name
                 val turns = weight.turns(messages)
                 val images = turns.flatMap { it.images }.associateWith { requireNotNull(context).visualInput(it) }
                 val id = Uuid.random().toString()
                 val thinking=weight.family=="DeepSeek" || (params.maxTokens ?: 768) >= 16 && weight.thinking(params.reasoningLevel,turns.lastOrNull { it.role=="user" }?.body.orEmpty())
                 val tools=if (weight.family=="Qwen") params.tools else emptyList()
-                val instructions=tools.localInstructions()
-                val chunks=LocalChunks(id,thinking,tools) { trySendBlocking(it).getOrThrow() }
+                var instructions=tools.localInstructions()
+                var chunks=LocalChunks(id,thinking,tools) { trySendBlocking(it).getOrThrow() }
+                var repeated=false
                 val engine=DeviceEngine { bytes ->
-                    if (isActive && bytes.isNotEmpty()) chunks.append(bytes.decodeToString())
-                    isActive
+                    if (isActive && bytes.isNotEmpty()) {
+                        val delta=bytes.decodeToString()
+                        chunks.append(delta)
+                        repeated=chunks.repeated
+                    }
+                    isActive && !repeated
                 }
-                val mode = if (prefs?.getBoolean("quickLocal",false)==true) Acceleration.CPU else Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
+                val mode = if (pinned || prefs?.getBoolean("quickLocal",false)==true) Acceleration.CPU else Acceleration.entries.find { it.name == prefs?.getString("mode", "AUTO") } ?: Acceleration.CPU
                 val hot = android.os.Build.VERSION.SDK_INT >= 29 &&
                     (context?.getSystemService(android.os.PowerManager::class.java)?.currentThermalStatus ?: 0) >= 3
                 val ram = context?.let { android.app.ActivityManager.MemoryInfo() }
@@ -203,6 +234,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                         (params.temperature ?: 0.2f).coerceIn(0f,0.4f) else params.temperature ?: 0.6f
                     result = if (weight.projector != null) {
                         System.loadLibrary("chatvision")
+                        visualLoaded=true
                         val media = turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray()
                         engine.generateVisual(file.path,input,limit,temperature,weight.projector.file(dir).path,media)
                     } else if (layers == 0) -4 else try {
@@ -219,14 +251,24 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                         result = engine.generate(file.path,input,limit,temperature)
                     }
                     if (result == -2) {
-                        val index = turns.indexOfFirst { it.role != "system" && it.images.isEmpty() }
-                        check(index in 0 until turns.lastIndex) { "Context exceeds 4096 tokens" }
-                        turns.removeAt(index)
+                        check(engine.tokens==0)
+                        if (instructions.isNotBlank()) {
+                            instructions=""
+                            chunks=LocalChunks(id,thinking,emptyList()) { trySendBlocking(it).getOrThrow() }
+                        } else if (!turns.dropOldExchange()) {
+                            val user=turns.indexOfLast { it.role=="user" }
+                            val boundary="\n\nCurrent request:\n"
+                            if (user>=0 && boundary in turns[user].body) {
+                                turns[user]=turns[user].copy(body=turns[user].body.substringAfter(boundary))
+                            } else error("4096 tokens: shorten the current message or system instructions")
+                        }
                     }
                 } while (result == -2)
                 ensureActive()
+                if (repeated && result==-3) result=1
                 check(result >= 0) { "llama.cpp ($result)" }
-                retain = loaded && !hot && (ram == null || ram.availMem > 900000000L)
+                retain = (loaded || visualLoaded && pinned) && !hot && (ram == null || ram.availMem > 900000000L)
+                if (retain) resident.value=weight.name
                 val ttft = if (engine.first > started) " · TTFT %.2f s".format((engine.first-started)/1e9) else ""
                 val backend = when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
                 val speed = if (engine.last > engine.first)
@@ -236,7 +278,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                 send(StreamChunk.Finish(if(called) "tool_calls" else if (result == 1) "length" else "stop",id,weight.name))
             } finally {
                 if (!retain) release()
-                else eviction = maintenance.launch {
+                else if (prefs?.getString("pinned",null)!=weight.name) eviction = maintenance.launch {
                     delay(if (prefs?.getBoolean("quickLocal",false)==true) 900_000L else 300_000L)
                     lock.withLock { ensureActive(); release() }
                 }

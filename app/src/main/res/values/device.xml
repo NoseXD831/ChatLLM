@@ -22,4 +22,8 @@
 <string-array name="cpu_modes"><item>Automatic</item><item>Battery saver</item><item>Balanced</item><item>Performance</item></string-array>
 <string name="quick_local">Fast local text</string>
 <string name="quick_local_help">Selecting a local text model uses the fastest measured CPU model. Small Qwen is preferred without measurements. Run the CPU benchmark for each model to compare. Keeps it loaded up to 15 minutes if memory and temperature allow. Vision and Ollama remain manual.</string>
+<string name="llama_enable">Activate llama.cpp</string>
+<string name="llama_hint">Download and select a model to keep it in CPU memory for local chats while Android allows. Image chats retain a vision model. Turning this off restores the previous mode.</string>
+<string name="llama_ready">Model in memory</string>
+<string name="llama_wait">Model selected · not loaded yet</string>
 </resources>

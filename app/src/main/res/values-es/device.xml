@@ -22,4 +22,8 @@
 <string-array name="cpu_modes"><item>Automático</item><item>Ahorro</item><item>Equilibrado</item><item>Rendimiento</item></string-array>
 <string name="quick_local">Texto local rápido</string>
 <string name="quick_local_help">Al elegir un modelo local de texto, se usará el más rápido medido en CPU. Sin mediciones se prioriza Qwen pequeño. Usa Medir CPU y optimizar en cada modelo para compararlos. Se mantiene cargado hasta 15 minutos si hay memoria y la temperatura lo permite. Visión y Ollama siguen manuales.</string>
+<string name="llama_enable">Activar llama.cpp</string>
+<string name="llama_hint">Descarga un modelo y elígelo para mantenerlo en CPU en los chats locales mientras Android lo permita. Para imágenes se conserva un modelo visual. Al desactivar se vuelve al modo anterior.</string>
+<string name="llama_ready">Modelo en memoria</string>
+<string name="llama_wait">Modelo seleccionado · aún sin cargar</string>
 </resources>

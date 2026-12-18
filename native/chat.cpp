@@ -46,6 +46,14 @@ Java_me_rerere_ai_provider_DeviceEngine_releaseCpu(JNIEnv*, jobject) { cache.cle
 #if defined(CHAT_VISION)
 #include <mtmd.h>
 #include <mtmd-helper.h>
+// DeviceProvider.lock serializes generation, warm-up and release.
+static std::string visualPath;
+static std::unique_ptr<llama_model,decltype(&llama_model_free)> visualModel(nullptr,llama_model_free);
+extern "C" JNIEXPORT void JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_releaseVisual(JNIEnv*, jobject) {
+    visualModel.reset();
+    visualPath.clear();
+}
 extern "C" JNIEXPORT jint JNICALL
 Java_me_rerere_ai_provider_DeviceEngine_generateVisual(JNIEnv *env, jobject self, jstring file,
         jbyteArray input, jint limit, jfloat temperature, jstring projector, jobjectArray images) try {
@@ -94,6 +102,13 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     }
     auto &model=cache.model;
     if (!model) model.reset(llama_model_load_from_file(path,mp));
+#elif defined(CHAT_VISION)
+    if (visualPath!=path) {
+        visualModel.reset();
+        visualPath=path;
+    }
+    auto &model=visualModel;
+    if (!model) model.reset(llama_model_load_from_file(path,mp));
 #else
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(path,mp),llama_model_free);
@@ -104,6 +119,7 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     std::string prompt(env->GetArrayLength(input),' ');
     env->GetByteArrayRegion(input,0,prompt.size(),(jbyte*)prompt.data());
 #ifdef CHAT_VISION
+    if (limit==0) return 0;
     int n=0;
     llama_pos past=0;
 #else
@@ -133,7 +149,17 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #endif
     if (!ctx) return -1;
 #ifdef CHAT_VISION
-    {
+    if (env->GetArrayLength(images)==0) {
+        std::vector<llama_token> ids(4096);
+        n=llama_tokenize(vocab,prompt.data(),prompt.size(),ids.data(),ids.size(),true,true);
+        if (n<=0 || n>=4064) return -2;
+        while (past<n) {
+            if (!emit("")) return -3;
+            int size=std::min<int>(128,n-past);
+            if (llama_decode(ctx.get(),llama_batch_get_one(ids.data()+past,size))) return -1;
+            past+=size;
+        }
+    } else {
         auto params = mtmd_context_params_default();
         params.use_gpu=false; params.n_threads=3; params.warmup=false;
         params.image_max_tokens=512;
@@ -185,6 +211,9 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #endif
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(
         llama_sampler_chain_init(llama_sampler_chain_default_params()),llama_sampler_free);
+#ifdef CHAT_VISION
+    llama_sampler_chain_add(sampler.get(),llama_sampler_init_penalties(128,1.10f,0.05f,0.0f));
+#endif
     if (temperature>0) {
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_top_k(20));
         llama_sampler_chain_add(sampler.get(),llama_sampler_init_temp(temperature));

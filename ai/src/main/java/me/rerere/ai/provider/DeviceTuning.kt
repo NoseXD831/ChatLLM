@@ -64,10 +64,12 @@ suspend fun benchmarkCpu(context:Context, weight:DeviceWeight, progress:(Int)->U
 
 // Called only for a model the user has selected in the local provider.
 suspend fun prepareLocalText(context:Context,model:Model) = withContext(Dispatchers.IO) {
-    val weight=deviceCatalog.find { it.name==model.modelId && it.projector==null } ?: return@withContext
+    val weight=deviceCatalog.find { it.name==model.modelId } ?: return@withContext
     if (!weight.ready(context.noBackupFilesDir)) return@withContext
     val prefs=context.getSharedPreferences("offline-model",0)
-    if (!prefs.getBoolean("quickLocal",false) && (prefs.getString("mode","AUTO") !in listOf("AUTO","CPU") ||
+    val pinned=prefs.getString("pinned",null)==weight.name
+    if (!pinned && weight.projector!=null) return@withContext
+    if (!pinned && !prefs.getBoolean("quickLocal",false) && (prefs.getString("mode","AUTO") !in listOf("AUTO","CPU") ||
         prefs.getString("performance","auto")=="eco")) return@withContext
     val ram=ActivityManager.MemoryInfo()
     context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(ram)
@@ -91,6 +93,14 @@ internal fun fastestText(weights:List<DeviceWeight>, tools:Boolean, speed:(Devic
 
 fun automaticText(context:Context, models:List<Model>, selected:Model):Model {
     val prefs=context.getSharedPreferences("offline-model",0)
+    val pin=prefs.getString("pinned",null)
+    if (pin!=null) {
+        val original=deviceCatalog.find { it.name==selected.modelId }
+        val target=deviceCatalog.find { it.name==pin && it.ready(context.noBackupFilesDir) }
+        if (target!=null && (original?.projector==null || target.projector!=null))
+            return models.find { it.modelId==pin } ?: selected
+        return selected
+    }
     if (!prefs.getBoolean("quickLocal",false) ||
         deviceCatalog.none { it.name==selected.modelId && it.projector==null }) return selected
     val installed=deviceCatalog.filter { w ->
@@ -100,4 +110,10 @@ fun automaticText(context:Context, models:List<Model>, selected:Model):Model {
         prefs.getFloat("speed-"+it.hash,0f)
     }
     return models.firstOrNull { it.modelId==best?.name } ?: selected
+}
+
+val residentLocalModel: kotlinx.coroutines.flow.StateFlow<String?> get()=DeviceProvider.resident
+fun pinLocalModel(context:Context,name:String?) {
+    context.getSharedPreferences("offline-model",0).edit().putString("pinned",name).apply()
+    DeviceProvider.reload(context.applicationContext)
 }
