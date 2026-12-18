@@ -34,7 +34,11 @@
 <string name="htp_info">Direct Qualcomm driver test. If successful, select a Qwen3 Q8_0 text model in chat and in llama.cpp if pinned. MUL_MAT ✓ indicates a model matrix operation on HTP. Resets on process exit. Incompatible drivers can cause crashes.</string>
 <string name="htp_on">Test and enable Hexagon</string>
 <string name="htp_off">Disable Hexagon</string>
-<string name="htp_pass">HTP test passed · 128 correct results</string>
-<string name="htp_fail">Hexagon inactive (code %1$d). Check driver, temperature and memory.</string>
 <string name="probe_info">NNAPI tests addition separately from Hexagon.</string>
+<string name="htp_pass">FP16 and Q8_0 passed · 256 valid results</string>
+<string name="htp_fail">Hexagon inactive (code %1$d). Test setup or execution failed.</string>
+<string name="htp_mismatch">Hexagon inactive (code %1$d). Results differ from the reference. Acceleration stays off. Below are matches, index, expected → actual and maximum error.</string>
+<string name="htp_limits">Hexagon inactive (code %1$d). Low memory or high temperature.</string>
+<string name="htp_driver">Hexagon inactive (code %1$d). Driver or DSP session unavailable.</string>
+<string name="htp_inactive">Hexagon inactive. Run the test again.</string>
 </resources>

@@ -2,7 +2,9 @@
 
 ## Modelos locales para Android ARM64
 
-[Descargar ChatLLM Hexagon ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Hexagon-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Reasoning-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+[Descargar ChatLLM VL Fix ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-VL-fix-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Hexagon-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+
+Esta versión conserva la pregunta original al revisar respuestas de Qwen3-VL y detalla los resultados de las pruebas FP16 y Q8_0 de Hexagon.
 
 Esta versión incluye soporte experimental para Qualcomm Hexagon con Qwen3 de texto 0.6B y 1.7B Q8_0. En **Configuración → Proveedores → Local**, pulsa **Probar y activar Hexagon**. La compatibilidad y la velocidad dependen del dispositivo y del controlador. Un controlador incompatible puede cerrar la aplicación. La activación dura hasta que termina el proceso.
 

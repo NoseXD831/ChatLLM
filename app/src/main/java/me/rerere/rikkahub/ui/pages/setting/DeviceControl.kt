@@ -149,6 +149,7 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                     report?.let { Text(it) }
                     if (remember { hasHtpBuild(context) }) {
                         val enabled by Hexagon.enabled.collectAsState()
+                        val diagnostic by Hexagon.report.collectAsState()
                         var code by remember { mutableStateOf<Int?>(null) }
                         Text(stringResource(R.string.htp_title),style=MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.htp_info),style=MaterialTheme.typography.bodySmall)
@@ -164,7 +165,17 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                             }
                         }) { Text(stringResource(if(enabled) R.string.htp_off else R.string.htp_on)) }
                         if (enabled) Text(stringResource(R.string.htp_pass))
-                        else code?.let { Text(stringResource(R.string.htp_fail,it)) }
+                        else code?.let {
+                            val message=when(it) {
+                                0 -> R.string.htp_inactive
+                                7 -> R.string.htp_mismatch
+                                10 -> R.string.htp_limits
+                                in 1..3 -> R.string.htp_driver
+                                else -> R.string.htp_fail
+                            }
+                            Text(stringResource(message,it))
+                        }
+                        if ((enabled || code!=null) && diagnostic.isNotBlank()) Text(diagnostic,style=MaterialTheme.typography.bodySmall)
                     }
                     Text(stringResource(R.string.probe_info),style=MaterialTheme.typography.bodySmall)
                 }

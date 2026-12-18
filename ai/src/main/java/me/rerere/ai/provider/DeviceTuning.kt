@@ -140,12 +140,15 @@ fun hasHtpBuild(context:Context):Boolean {
 
 // Opt in per process. A faulty vendor driver must not cause a startup crash loop.
 object Hexagon {
+    private val diagnostics=kotlinx.coroutines.flow.MutableStateFlow("")
+    val report:kotlinx.coroutines.flow.StateFlow<String> = diagnostics
     private val state=kotlinx.coroutines.flow.MutableStateFlow(false)
     val enabled:kotlinx.coroutines.flow.StateFlow<Boolean> = state
     fun disable() { state.value=false }
     suspend fun verify(context:Context):Int = withContext(Dispatchers.IO) {
         DeviceProvider.lock.withLock {
             state.value=false
+            diagnostics.value=""
             if (!hasHtpBuild(context)) return@withLock 9
             val ram=ActivityManager.MemoryInfo()
             context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(ram)
@@ -157,6 +160,7 @@ object Hexagon {
                 val probe=DeviceEngine { false }
                 if (!probe.setDspDirectory(context.applicationInfo.nativeLibraryDir)) return@withLock 9
                 val result=probe.testHtp()
+                diagnostics.value=probe.htpReport()
                 ensureActive()
                 if (result==0) state.value=true
                 result

@@ -84,6 +84,7 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
     external fun generateHtp(file:String,prompt:ByteArray,limit:Int,temperature:Float):Int
     external fun releaseHtp()
     external fun testHtp():Int
+    external fun htpReport():String
     external fun observedHtp():Boolean
     external fun setDspDirectory(path:String):Boolean
     external fun releaseCpu()

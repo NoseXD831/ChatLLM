@@ -30,38 +30,31 @@ Java_me_rerere_ai_provider_DeviceEngine_setDspDirectory(JNIEnv *env,jobject,jstr
 extern "C" JNIEXPORT jboolean JNICALL
 Java_me_rerere_ai_provider_DeviceEngine_observedHtp(JNIEnv*,jobject) { return observed; }
 
+#include "verify.h"
+#include <limits>
+static std::string details;
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_me_rerere_ai_provider_DeviceEngine_htpReport(JNIEnv *env,jobject) {
+    return env->NewStringUTF(details.c_str());
+}
+
+#include "product.h"
+
 // Direct device submission: never let the scheduler substitute a CPU result.
 extern "C" JNIEXPORT jint JNICALL
 Java_me_rerere_ai_provider_DeviceEngine_testHtp(JNIEnv*,jobject) try {
-    if (htpDevice) return 0;
+    details.clear();
     auto reg=ggml_backend_hexagon_reg();
     if (!reg) return 1;
     auto dev=ggml_backend_reg_dev_count(reg)>0 ? ggml_backend_reg_dev_get(reg,0) : nullptr;
     if (!dev) return 2;
     std::unique_ptr<ggml_backend,decltype(&ggml_backend_free)> htp(ggml_backend_dev_init(dev,nullptr),ggml_backend_free);
     if (!htp) return 3;
-    std::unique_ptr<ggml_context,decltype(&ggml_free)> ctx(ggml_init({2*1024*1024,nullptr,true}),ggml_free);
-    if (!ctx) return 4;
-    auto a=ggml_new_tensor_2d(ctx.get(),GGML_TYPE_F16,256,128);
-    auto b=ggml_new_tensor_2d(ctx.get(),GGML_TYPE_F32,256,1);
-    auto c=ggml_mul_mat(ctx.get(),a,b);
-    auto graph=ggml_new_graph(ctx.get());
-    ggml_build_forward_expand(graph,c);
-    std::unique_ptr<ggml_backend_buffer,decltype(&ggml_backend_buffer_free)> buf(
-        ggml_backend_alloc_ctx_tensors(ctx.get(),htp.get()),ggml_backend_buffer_free);
-    if (!buf || !ggml_backend_dev_supports_op(dev,c)) return 5;
-    std::array<ggml_fp16_t,128*256> weights{};
-    std::array<float,256> input{};
-    std::array<float,128> output{};
-    for (int i=0;i<128;i++) {
-        weights[i*256+i]=ggml_fp32_to_fp16(1.f);
-        input[i]=float(i+1);
-    }
-    ggml_backend_tensor_set(a,weights.data(),0,sizeof weights);
-    ggml_backend_tensor_set(b,input.data(),0,sizeof input);
-    if (ggml_backend_graph_compute(htp.get(),graph)!=GGML_STATUS_SUCCESS) return 6;
-    ggml_backend_tensor_get(c,output.data(),0,sizeof output);
-    for (int i=0;i<128;i++) if (output[i]!=input[i]) return 7;
+    const int fp=checkProduct(reg,dev,htp.get(),false,details);
+    if (fp && fp!=7) return fp;
+    const int quant=checkProduct(reg,dev,htp.get(),true,details);
+    if (quant || fp) return quant ? quant : fp;
     htpDevice=dev;
     return 0;
 } catch (...) { return 8; }
