@@ -28,7 +28,13 @@
 <string name="llama_wait">Model selected · not loaded yet</string>
 <string name="review_info">💡 Text Qwen3 and DeepSeek use native reasoning. Other built-in models can review a draft in two passes (2×). Turn this off for faster replies.</string>
 <string name="probe_title">Accelerator diagnostics · NNAPI</string>
-<string name="probe_info">ADD tests addition. Passing does not confirm NPU inference. This version generates on CPU or Vulkan.</string>
 <string name="probe_empty">Android exposes no dedicated accelerators via NNAPI.</string>
 <string name="probe_error">Test unavailable. Requires Android 10 or later and NNAPI.</string>
+<string name="htp_title">Hexagon NPU · Experimental</string>
+<string name="htp_info">Direct Qualcomm driver test. If successful, select a Qwen3 Q8_0 text model in chat and in llama.cpp if pinned. MUL_MAT ✓ indicates a model matrix operation on HTP. Resets on process exit. Incompatible drivers can cause crashes.</string>
+<string name="htp_on">Test and enable Hexagon</string>
+<string name="htp_off">Disable Hexagon</string>
+<string name="htp_pass">HTP test passed · 128 correct results</string>
+<string name="htp_fail">Hexagon inactive (code %1$d). Check driver, temperature and memory.</string>
+<string name="probe_info">NNAPI tests addition separately from Hexagon.</string>
 </resources>

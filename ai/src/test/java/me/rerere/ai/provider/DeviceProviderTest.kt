@@ -11,6 +11,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class DeviceProviderTest {
+    @Test fun htpOnlyForValidatedFormat() {
+        assertEquals(setOf("Qwen3-0.6B","Qwen3-1.7B"),deviceCatalog.filter { it.htpEligible() }.map { it.name }.toSet())
+    }
     @Test fun quickTextRouting() {
         val q=deviceCatalog.first { it.family=="Qwen" && it.bytes<500000000L }
         val other=deviceCatalog.first { it.projector==null && it.family!="Qwen" }

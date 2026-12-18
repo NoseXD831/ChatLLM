@@ -148,15 +148,27 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                     if (testing) LinearProgressIndicator()
                     report?.let { Text(it) }
                     if (remember { hasHtpBuild(context) }) {
-                        var htp by remember { mutableStateOf(prefs.getBoolean("htp",false)) }
-                        FilterChip(selected=htp,onClick={
-                            htp=!htp
-                            prefs.edit().putBoolean("htp",htp).apply()
-                        },label={Text("Hexagon HTP · Qwen3 Q8_0 · experimental")})
+                        val enabled by Hexagon.enabled.collectAsState()
+                        var code by remember { mutableStateOf<Int?>(null) }
+                        Text(stringResource(R.string.htp_title),style=MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.htp_info),style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled=!testing && measuring==null,onClick={
+                            code=null
+                            if (enabled) Hexagon.disable()
+                            else {
+                                testing=true
+                                scope.launch {
+                                    try { code=Hexagon.verify(context.applicationContext) }
+                                    finally { testing=false }
+                                }
+                            }
+                        }) { Text(stringResource(if(enabled) R.string.htp_off else R.string.htp_on)) }
+                        if (enabled) Text(stringResource(R.string.htp_pass))
+                        else code?.let { Text(stringResource(R.string.htp_fail,it)) }
                     }
                     Text(stringResource(R.string.probe_info),style=MaterialTheme.typography.bodySmall)
                 }
-                val groups = deviceCatalog.filter { it.quant == "Q4_K_M" || it.ready(dir) }.groupBy { it.family }
+                val groups = deviceCatalog.filter { it.quant == "Q4_K_M" || it.ready(dir) || (it.family=="Qwen" && it.quant=="Q8_0" && hasHtpBuild(context)) }.groupBy { it.family }
                 groups.forEach { (family, entries) ->
                     val shown = entries.filter { family.contains(query,true) || it.name.contains(query,true) }
                     if (!supported || shown.isEmpty()) return@forEach

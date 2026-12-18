@@ -2,9 +2,9 @@
 
 ## Modelos locales para Android ARM64
 
-[Descargar ChatLLM Reasoning ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Reasoning-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Resident-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+[Descargar ChatLLM Hexagon ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Hexagon-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Reasoning-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
 
-Esta versión experimental incorpora revisión de respuestas en modelos locales y diagnóstico de aceleradores mediante NNAPI. El APK usa CPU o Vulkan para generar respuestas. La inferencia por NPU sigue pendiente de compilación y pruebas.
+Esta versión incluye soporte experimental para Qualcomm Hexagon con Qwen3 de texto 0.6B y 1.7B Q8_0. En **Configuración → Proveedores → Local**, pulsa **Probar y activar Hexagon**. La compatibilidad y la velocidad dependen del dispositivo y del controlador. Un controlador incompatible puede cerrar la aplicación. La activación dura hasta que termina el proceso.
 
 En **Configuración → Proveedores → Local** puedes descargar Qwen3, DeepSeek, SmolLM2, SmolVLM2 y Qwen3-VL para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
 

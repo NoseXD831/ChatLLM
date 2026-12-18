@@ -62,7 +62,7 @@ Las herramientas locales son opcionales en Proveedores → Local para Qwen3 de t
 - [LFM2 350M](https://huggingface.co/LiquidAI/LFM2-350M-GGUF) requiere comprobar la licencia de Liquid AI y la caché híbrida. La variante optimizada para HIP no es una validación de Android.
 - [Phi-4 mini](https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF) ofrece Q4_K_M de 2,49 GB con licencia MIT. Hay que comprobar sus tokens de control y memoria en ARM64.
 
-El registro de arquitecturas de llama.cpp b6000 incluye gemma3, lfm2 y phi3. No se ofrecen descargas adicionales hasta comprobar las variantes. El motor actual no usa QNN ni Hexagon.
+El registro de arquitecturas de llama.cpp b6000 incluye gemma3, lfm2 y phi3. No se ofrecen descargas adicionales hasta comprobar las variantes. La variante experimental usa el backend Hexagon de llama.cpp.
 
 ### Texto local rápido
 
@@ -78,4 +78,10 @@ La bombilla controla Qwen3 de texto y el presupuesto de DeepSeek R1 (su plantill
 
 Reconstruir la prueba con `bash native/probe.sh` y el NDK 28.2.13676358. En Android 10 o superior se intenta ejecutar ADD de 256 valores FP32 en cada controlador NNAPI de tipo ACCELERATOR, sin dispositivo CPU secundario. NNAPI está obsoleta desde Android 15. Un resultado negativo no excluye el acceso directo a HTP y uno positivo no acredita que el LLM se ejecute en la NPU.
 
-La compilación normal no incluye el backend de inferencia HTP. El código opcional de native/htp usa llama.cpp b8100 y requiere Android NDK, Hexagon SDK, Hexagon Tools, CMake y Ninja, con ANDROID_NDK_ROOT, HEXAGON_SDK_ROOT y HEXAGON_TOOLS_ROOT. Ejecutar `bash native/htp/build.sh` antes de compilar el APK en un entorno con estas dependencias. Revisar los términos de redistribución del SDK. No se ha verificado el enlace completo ni la ejecución en un Snapdragon. El selector se habilita únicamente si existen las bibliotecas ARM64 y los módulos DSP. La ruta experimental solicita HTP0 para Qwen3 Q8_0 y permite CPU para operaciones no soportadas. El indicador del backend solicitado no mide el reparto real. Es necesario verificar la ejecución en hardware mediante perfilado antes de distribuir esa variante.
+La versión Hexagon incorpora un motor HTP independiente para texto Qwen3 0.6B y 1.7B Q8_0. El resto de formatos conserva la ruta previa. En Configuración → Proveedores → Local, descarga Qwen3 0.6B Q8, elígelo en el chat y ajusta también el modelo fijado si corresponde. Pulsa Probar y activar Hexagon. Solo se activa en el proceso actual. Ante un cierre inesperado, vuelve a abrir la app con la opción desactivada.
+
+El diagnóstico directo calcula un producto de una matriz FP16 de 128 × 256 por un vector FP32 en HTP0 y compara las 128 salidas. El primer éxito se conserva durante el proceso. Los códigos 1–3 indican problemas de controlador, sesión DSP o inicialización. Los códigos 4–8 indican errores al preparar o resolver la operación. El 9 indica que falta una biblioteca o no se pudo configurar su ruta. El 10 indica presión de memoria o temperatura elevada. Un controlador puede rechazar los módulos del DSP aunque el chip tenga Hexagon.
+
+En Última respuesta, MUL_MAT ✓ indica que el planificador completó al menos una multiplicación con salida en un búfer de HTP0. El signo ? indica que no se pudo confirmar. CPU significa que se usó la ruta habitual. Para comparar, utiliza el mismo modelo, contexto breve y nivel de razonamiento, con el teléfono frío. Compara TTFT y tokens/s por separado y distingue la primera carga de las respuestas posteriores. No hay mediciones en el teléfono físico.
+
+Compilación con llama.cpp b8100, NDK 28.2.13676358, Hexagon SDK 6.7.0.0, Hexagon Tools 21.0.04, Ninja y CMake 3.31.6 para los módulos DSP. Usar bash native/htp/build.sh con ANDROID_NDK_ROOT, HEXAGON_SDK_ROOT y HEXAGON_TOOLS_ROOT definidos. La imagen oficial ghcr.io/snapdragon-toolchain/arm64-android:v0.8 incluye el SDK. En este entorno se compiló el puente ARM64 con CMake 3.22.1 y CHATLLM_EXTERNAL_SKELS=ON, y los seis módulos htp-v68/v69/v73/v75/v79/v81 con CMake 3.31.6. Se empaquetan en la carpeta de bibliotecas nativas extraídas. No se incluye el SDK en el APK.

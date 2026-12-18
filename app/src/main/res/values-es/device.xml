@@ -28,7 +28,13 @@
 <string name="llama_wait">Modelo seleccionado · aún sin cargar</string>
 <string name="review_info">💡 Qwen3 de texto y DeepSeek usan razonamiento nativo. Los demás modelos integrados pueden revisar un borrador en dos pasadas (2×). Esto tarda más. Desactívalo para priorizar rapidez.</string>
 <string name="probe_title">Diagnóstico de aceleradores · NNAPI</string>
-<string name="probe_info">ADD comprueba una suma. Un resultado positivo no confirma que llama.cpp use la NPU. Esta versión genera en CPU o Vulkan.</string>
 <string name="probe_empty">Android no expone aceleradores específicos mediante NNAPI.</string>
 <string name="probe_error">Prueba no disponible. Requiere Android 10 o superior y NNAPI.</string>
+<string name="htp_title">NPU Hexagon · Experimental</string>
+<string name="htp_info">Prueba directa con el controlador Qualcomm. Si pasa, selecciona Qwen3 de texto Q8_0 en el chat y en llama.cpp si lo tienes fijado. MUL_MAT ✓ indica una multiplicación del modelo en HTP. Se desactiva al cerrar el proceso. Un controlador incompatible puede cerrar la aplicación.</string>
+<string name="htp_on">Probar y activar Hexagon</string>
+<string name="htp_off">Desactivar Hexagon</string>
+<string name="htp_pass">Prueba HTP superada · 128 resultados correctos</string>
+<string name="htp_fail">Hexagon inactivo (código %1$d). Revisa el controlador, la temperatura y la memoria.</string>
+<string name="probe_info">NNAPI comprueba una suma independiente de la prueba de Hexagon.</string>
 </resources>

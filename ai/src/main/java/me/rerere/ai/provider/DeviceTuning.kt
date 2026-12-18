@@ -67,6 +67,7 @@ suspend fun prepareLocalText(context:Context,model:Model) = withContext(Dispatch
     val weight=deviceCatalog.find { it.name==model.modelId } ?: return@withContext
     if (!weight.ready(context.noBackupFilesDir)) return@withContext
     val prefs=context.getSharedPreferences("offline-model",0)
+    if (Hexagon.enabled.value && weight.htpEligible()) return@withContext
     val pinned=prefs.getString("pinned",null)==weight.name
     if (!pinned && weight.projector!=null) return@withContext
     if (!pinned && !prefs.getBoolean("quickLocal",false) && (prefs.getString("mode","AUTO") !in listOf("AUTO","CPU") ||
@@ -101,6 +102,7 @@ fun automaticText(context:Context, models:List<Model>, selected:Model):Model {
             return models.find { it.modelId==pin } ?: selected
         return selected
     }
+    if (Hexagon.enabled.value && deviceCatalog.any { it.name==selected.modelId && it.htpEligible() }) return selected
     if (!prefs.getBoolean("quickLocal",false) ||
         deviceCatalog.none { it.name==selected.modelId && it.projector==null }) return selected
     val installed=deviceCatalog.filter { w ->
@@ -135,3 +137,31 @@ fun hasHtpBuild(context:Context):Boolean {
     return java.io.File(dir,"libchathtp.so").isFile &&
         dir.list()?.any { it.startsWith("libggml-htp-v") && it.endsWith(".so") }==true
 }
+
+// Opt in per process. A faulty vendor driver must not cause a startup crash loop.
+object Hexagon {
+    private val state=kotlinx.coroutines.flow.MutableStateFlow(false)
+    val enabled:kotlinx.coroutines.flow.StateFlow<Boolean> = state
+    fun disable() { state.value=false }
+    suspend fun verify(context:Context):Int = withContext(Dispatchers.IO) {
+        DeviceProvider.lock.withLock {
+            state.value=false
+            if (!hasHtpBuild(context)) return@withLock 9
+            val ram=ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(ram)
+            if (ram.lowMemory || (android.os.Build.VERSION.SDK_INT>=29 &&
+                    (context.getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0)>=3))
+                return@withLock 10
+            try {
+                System.loadLibrary("chathtp")
+                val probe=DeviceEngine { false }
+                if (!probe.setDspDirectory(context.applicationInfo.nativeLibraryDir)) return@withLock 9
+                val result=probe.testHtp()
+                ensureActive()
+                if (result==0) state.value=true
+                result
+            } catch (_:LinkageError) { 9 }
+        }
+    }
+}
+internal fun DeviceWeight.htpEligible()=family=="Qwen" && quant=="Q8_0" && projector==null

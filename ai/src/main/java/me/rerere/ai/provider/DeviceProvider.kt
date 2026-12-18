@@ -83,6 +83,8 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
     external fun configureHtp(threads:Int,compact:Boolean,budget:Int)
     external fun generateHtp(file:String,prompt:ByteArray,limit:Int,temperature:Float):Int
     external fun releaseHtp()
+    external fun testHtp():Int
+    external fun observedHtp():Boolean
     external fun setDspDirectory(path:String):Boolean
     external fun releaseCpu()
     external fun releaseVisual()
@@ -256,9 +258,9 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                     ensureActive()
                     if (status>=0) draft=buffer.toString().trim()
                 }
-                var htp=weight.family=="Qwen" && weight.quant=="Q8_0" &&
+                var htp=weight.htpEligible() &&
                     !hot && ram!=null && ram.availMem>weight.bytes+1000000000L &&
-                    prefs?.getBoolean("htp",false)==true && context!=null && hasHtpBuild(context)
+                    Hexagon.enabled.value
                 if (htp) layers=0
                 if (layers>0 || htp!=htpLoaded) release()
                 var result: Int
@@ -291,6 +293,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                         ensureActive()
                         if (htp) {
                             release()
+                            Hexagon.disable()
                             htp=false
                         }
                         layers = 0
@@ -317,10 +320,10 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                 ensureActive()
                 if (repeated && result==-3) result=1
                 check(result >= 0) { "llama.cpp ($result)" }
-                retain = (loaded || htpLoaded || visualLoaded && pinned) && !hot && (ram == null || ram.availMem > 900000000L)
+                retain = (loaded || htpLoaded && Hexagon.enabled.value || visualLoaded && pinned) && !hot && (ram == null || ram.availMem > 900000000L)
                 if (retain) resident.value=weight.name
                 val ttft = if (engine.first > started) " · TTFT %.2f s".format((engine.first-started)/1e9) else ""
-                val backend = (if (draft.isNotEmpty()) "2× " else "") + if (htp) "HTP0 + CPU" else when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
+                val backend = (if (draft.isNotEmpty()) "2× " else "") + if (htp) { if(engine.observedHtp()) "HTP0 + CPU · MUL_MAT ✓" else "HTP0 · MUL_MAT ?" } else when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
                 val speed = if (engine.last > engine.first)
                     " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
                 prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$ttft$speed")?.apply()

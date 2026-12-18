@@ -14,4 +14,7 @@ cmake -G Ninja -S . -B "$dir/out" -DLLAMA_SOURCE="$dir/llama.cpp-b8100" \
  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
  -DCMAKE_BUILD_TYPE=Release -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DHEXAGON_TOOLS_ROOT="$HEXAGON_TOOLS_ROOT"
 cmake --build "$dir/out" --target chathtp -j2
-cp "$dir/out/libchathtp.so" "$dir/out/engine/ggml/src/ggml-hexagon"/libggml-htp-v*.so ../../ai/src/main/jniLibs/arm64-v8a/
+out=../../ai/src/main/jniLibs/arm64-v8a
+mkdir -p "$out"
+"$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" -s "$dir/out/libchathtp.so" -o "$out/libchathtp.so"
+cp "$dir/out/engine/ggml/src/ggml-hexagon"/libggml-htp-v*.so "$out/"

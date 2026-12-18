@@ -91,7 +91,7 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #ifdef CHAT_VK
     mp.n_gpu_layers = layers;
 #elif defined(CHAT_HTP)
-    ggml_backend_dev_t devices[] = {ggml_backend_dev_by_name("HTP0"), nullptr};
+    ggml_backend_dev_t devices[] = {htpDevice, nullptr};
     if (!devices[0]) return -4;
     mp.devices=devices;
     mp.n_gpu_layers=99;
@@ -139,6 +139,8 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     cp.n_threads_batch=workers;
 #ifdef CHAT_HTP
     cp.flash_attn_type=LLAMA_FLASH_ATTN_TYPE_DISABLED;
+    observed=false;
+    cp.cb_eval=watchMatrix;
 #else
     cp.flash_attn=compact;
 #endif
