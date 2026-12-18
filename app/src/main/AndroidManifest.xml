@@ -61,6 +61,7 @@
     android:theme="@style/Theme.Rikkahub"
     android:usesCleartextTraffic="true"
     tools:targetApi="33">
+    <uses-native-library android:name="libcdsprpc.so" android:required="false" />
     <activity
       android:name=".ui.activity.SafeModeActivity"
       android:exported="false"

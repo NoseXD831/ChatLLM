@@ -23,7 +23,7 @@ data class DeviceWeight(val size: String, val revision: String, val bytes: Long,
     fun ready(dir: File): Boolean = file(dir).length() == bytes && projector?.ready(dir) != false
     fun model() = Model(abilities=when(family) {
         "Qwen" -> listOf(ModelAbility.TOOL,ModelAbility.REASONING)
-        else -> emptyList()
+        else -> listOf(ModelAbility.REASONING)
     },modelId=name,displayName=name,contextLength=4096,
         inputModalities=if (projector == null) listOf(Modality.TEXT) else listOf(Modality.TEXT, Modality.IMAGE))
     fun file(dir: File) = File(dir, "$name.gguf")
@@ -80,6 +80,10 @@ class DeviceEngine(private val consume: (ByteArray) -> Boolean) {
         if (tokens++ == 0) first = last
     }
     external fun configure(threads:Int, compact:Boolean, budget:Int=0)
+    external fun configureHtp(threads:Int,compact:Boolean,budget:Int)
+    external fun generateHtp(file:String,prompt:ByteArray,limit:Int,temperature:Float):Int
+    external fun releaseHtp()
+    external fun setDspDirectory(path:String):Boolean
     external fun releaseCpu()
     external fun releaseVisual()
     external fun generateVisual(file: String, prompt: ByteArray, limit: Int, temperature: Float,
@@ -104,6 +108,7 @@ internal class DeviceProvider(private val dir: File, private val context: androi
         private var eviction: Job? = null
         private val cleanup = DeviceEngine { false }
         private var loaded = false
+        private var htpLoaded=false
         private var visualLoaded=false
         val resident=MutableStateFlow<String?>(null)
         fun reload(context:android.content.Context) {
@@ -146,6 +151,8 @@ internal class DeviceProvider(private val dir: File, private val context: androi
         }
         internal fun release() {
             if (loaded) cleanup.releaseCpu()
+            if (htpLoaded) cleanup.releaseHtp()
+            htpLoaded=false
             if (visualLoaded) cleanup.releaseVisual()
             visualLoaded=false
             resident.value=null
@@ -224,35 +231,78 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                     error(requireNotNull(context).getString(me.rerere.ai.R.string.device_memory_low))
                 }
                 var layers = gpuLayers(mode, thinking || tools.isNotEmpty() || constrained || weight.projector != null || weight.family == "DeepSeek")
-                if (layers > 0) release()
+                val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
+                val budget=weight.reviewBudget(params.reasoningLevel,turns.lastOrNull()?.body.orEmpty(),limit)
+                var draft=""
+                if (budget>0 && turns.lastOrNull()?.role=="user" && !hot) {
+                    layers=0
+                    val buffer=StringBuilder()
+                    val reviewer=DeviceEngine { bytes ->
+                        if (bytes.isNotEmpty()) buffer.append(bytes.decodeToString())
+                        isActive
+                    }
+                    val source=weight.prompt(turns).encodeToByteArray()
+                    val status=if (weight.projector!=null) {
+                        System.loadLibrary("chatvision")
+                        visualLoaded=true
+                        reviewer.generateVisual(file.path,source,budget,0.2f,weight.projector.file(dir).path,
+                            turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray())
+                    } else {
+                        val tuning=profile(context,weight,false)
+                        reviewer.configure(tuning.threads,tuning.compact)
+                        loaded=true
+                        reviewer.generate(file.path,source,budget,0.2f)
+                    }
+                    ensureActive()
+                    if (status>=0) draft=buffer.toString().trim()
+                }
+                var htp=weight.family=="Qwen" && weight.quant=="Q8_0" &&
+                    !hot && ram!=null && ram.availMem>weight.bytes+1000000000L &&
+                    prefs?.getBoolean("htp",false)==true && context!=null && hasHtpBuild(context)
+                if (htp) layers=0
+                if (layers>0 || htp!=htpLoaded) release()
                 var result: Int
                 do {
                     ensureActive()
-                    val input = weight.prompt(turns,thinking,instructions,params.reasoningLevel.effort).encodeToByteArray()
-                    val limit = (params.maxTokens ?: 768).coerceIn(1,4096)
+                    val input = weight.prompt(reviewedTurns(turns,draft),thinking,instructions,params.reasoningLevel.effort).encodeToByteArray()
+                    val outputLimit=if (draft.isEmpty()) limit else limit-budget
                     val temperature = if (images.isNotEmpty() && weight.family == "Qwen3-VL")
                         (params.temperature ?: 0.2f).coerceIn(0f,0.4f) else params.temperature ?: 0.6f
                     result = if (weight.projector != null) {
                         System.loadLibrary("chatvision")
                         visualLoaded=true
                         val media = turns.flatMap { it.images }.map { images.getValue(it) }.toTypedArray()
-                        engine.generateVisual(file.path,input,limit,temperature,weight.projector.file(dir).path,media)
-                    } else if (layers == 0) -4 else try {
+                        engine.generateVisual(file.path,input,outputLimit,temperature,weight.projector.file(dir).path,media)
+                    } else if (htp) try {
+                        System.loadLibrary("chathtp")
+                        if (!engine.setDspDirectory(requireNotNull(context).applicationInfo.nativeLibraryDir)) -4
+                        else {
+                            engine.configureHtp(2,false,if (thinking) localBudget(params.reasoningLevel) else 0)
+                            htpLoaded=true
+                            engine.generateHtp(file.path,input,limit,temperature)
+                        }
+                    } catch (_: UnsatisfiedLinkError) { -4 }
+                    else if (layers == 0) -4 else try {
                         System.loadLibrary("chatvk")
-                        engine.generateVk(file.path,input,limit,temperature,layers)
+                        engine.generateVk(file.path,input,outputLimit,temperature,layers)
                     } catch (_: UnsatisfiedLinkError) { -4 }
                     // Never repeat a partially streamed answer.
                     if (weight.projector == null && (result == -4 || result == -1) && engine.tokens == 0) {
                         ensureActive()
+                        if (htp) {
+                            release()
+                            htp=false
+                        }
                         layers = 0
                         val tuning=profile(context,weight,hot)
                         engine.configure(tuning.threads,tuning.compact,if (thinking) localBudget(params.reasoningLevel) else 0)
                         loaded = true
-                        result = engine.generate(file.path,input,limit,temperature)
+                        result = engine.generate(file.path,input,outputLimit,temperature)
                     }
                     if (result == -2) {
                         check(engine.tokens==0)
-                        if (instructions.isNotBlank()) {
+                        if (draft.isNotEmpty()) draft=""
+                        else if (instructions.isNotBlank()) {
                             instructions=""
                             chunks=LocalChunks(id,thinking,emptyList()) { trySendBlocking(it).getOrThrow() }
                         } else if (!turns.dropOldExchange()) {
@@ -267,10 +317,10 @@ internal class DeviceProvider(private val dir: File, private val context: androi
                 ensureActive()
                 if (repeated && result==-3) result=1
                 check(result >= 0) { "llama.cpp ($result)" }
-                retain = (loaded || visualLoaded && pinned) && !hot && (ram == null || ram.availMem > 900000000L)
+                retain = (loaded || htpLoaded || visualLoaded && pinned) && !hot && (ram == null || ram.availMem > 900000000L)
                 if (retain) resident.value=weight.name
                 val ttft = if (engine.first > started) " · TTFT %.2f s".format((engine.first-started)/1e9) else ""
-                val backend = when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
+                val backend = (if (draft.isNotEmpty()) "2× " else "") + if (htp) "HTP0 + CPU" else when (layers) { 0 -> "CPU"; 12 -> "CPU + Vulkan"; else -> "Vulkan" }
                 val speed = if (engine.last > engine.first)
                     " · %.1f tok/s".format((engine.tokens - 1) * 1e9 / (engine.last - engine.first)) else ""
                 prefs?.edit()?.putString("lastRun", "${weight.name} · $backend$ttft$speed")?.apply()

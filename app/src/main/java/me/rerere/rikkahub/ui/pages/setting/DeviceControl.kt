@@ -75,6 +75,8 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
         pin=name
         pinLocalModel(context,name)
     }
+    var testing by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf<String?>(null) }
     var quick by remember { mutableStateOf(prefs.getBoolean("quickLocal",false)) }
     var localTools by remember { mutableStateOf(prefs.getBoolean("localTools",false)) }
     var performance by remember { mutableStateOf(prefs.getString("performance","auto")) }
@@ -133,6 +135,26 @@ internal fun DeviceControl(vm: SettingVM, visible: Boolean, query: String, botto
                         Text(stringResource(R.string.quick_local))
                     }
                     Text(stringResource(R.string.quick_local_help),style=MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.review_info),style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled=!testing && measuring==null,onClick={
+                        testing=true
+                        scope.launch {
+                            try {
+                                report=DeviceProbe.test()?.ifBlank { context.getString(R.string.probe_empty) }
+                                    ?: context.getString(R.string.probe_error)
+                            } finally { testing=false }
+                        }
+                    }) { Text(stringResource(R.string.probe_title)) }
+                    if (testing) LinearProgressIndicator()
+                    report?.let { Text(it) }
+                    if (remember { hasHtpBuild(context) }) {
+                        var htp by remember { mutableStateOf(prefs.getBoolean("htp",false)) }
+                        FilterChip(selected=htp,onClick={
+                            htp=!htp
+                            prefs.edit().putBoolean("htp",htp).apply()
+                        },label={Text("Hexagon HTP · Qwen3 Q8_0 · experimental")})
+                    }
+                    Text(stringResource(R.string.probe_info),style=MaterialTheme.typography.bodySmall)
                 }
                 val groups = deviceCatalog.filter { it.quant == "Q4_K_M" || it.ready(dir) }.groupBy { it.family }
                 groups.forEach { (family, entries) ->

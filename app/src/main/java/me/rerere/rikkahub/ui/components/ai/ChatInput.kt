@@ -319,7 +319,7 @@ fun ChatInput(
                                 if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true ||
                                     (chatModel != null && settings.providers.any { p ->
                                         p.id == me.rerere.ai.provider.deviceId && p.models.any { it.id == chatModel.id }
-                                    } && me.rerere.ai.provider.deviceCatalog.any { it.family=="Qwen" && it.name==chatModel.modelId })) {
+                                    } && me.rerere.ai.provider.deviceCatalog.any { it.name==chatModel.modelId })) {
                                     ReasoningButton(
                                         reasoningLevel = assistant.reasoningLevel,
                                         onUpdateReasoningLevel = {

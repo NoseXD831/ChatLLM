@@ -26,4 +26,9 @@
 <string name="llama_hint">Descarga un modelo y elígelo para mantenerlo en CPU en los chats locales mientras Android lo permita. Para imágenes se conserva un modelo visual. Al desactivar se vuelve al modo anterior.</string>
 <string name="llama_ready">Modelo en memoria</string>
 <string name="llama_wait">Modelo seleccionado · aún sin cargar</string>
+<string name="review_info">💡 Qwen3 de texto y DeepSeek usan razonamiento nativo. Los demás modelos integrados pueden revisar un borrador en dos pasadas (2×). Esto tarda más. Desactívalo para priorizar rapidez.</string>
+<string name="probe_title">Diagnóstico de aceleradores · NNAPI</string>
+<string name="probe_info">ADD comprueba una suma. Un resultado positivo no confirma que llama.cpp use la NPU. Esta versión genera en CPU o Vulkan.</string>
+<string name="probe_empty">Android no expone aceleradores específicos mediante NNAPI.</string>
+<string name="probe_error">Prueba no disponible. Requiere Android 10 o superior y NNAPI.</string>
 </resources>

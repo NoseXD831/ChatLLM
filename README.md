@@ -2,7 +2,9 @@
 
 ## Modelos locales para Android ARM64
 
-[Descargar ChatLLM Resident ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Resident-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Quick-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+[Descargar ChatLLM Reasoning ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Reasoning-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Resident-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+
+Esta versión experimental incorpora revisión de respuestas en modelos locales y diagnóstico de aceleradores mediante NNAPI. El APK usa CPU o Vulkan para generar respuestas. La inferencia por NPU sigue pendiente de compilación y pruebas.
 
 En **Configuración → Proveedores → Local** puedes descargar Qwen3, DeepSeek, SmolLM2, SmolVLM2 y Qwen3-VL para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
 

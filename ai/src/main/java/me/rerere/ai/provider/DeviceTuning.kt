@@ -117,3 +117,21 @@ fun pinLocalModel(context:Context,name:String?) {
     context.getSharedPreferences("offline-model",0).edit().putString("pinned",name).apply()
     DeviceProvider.reload(context.applicationContext)
 }
+
+object DeviceProbe {
+    private external fun run():String?
+    suspend fun test():String? = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT<29) return@withContext null
+        try {
+            System.loadLibrary("chatprobe")
+            run()?.trim()
+        } catch (_:LinkageError) { null }
+    }
+}
+
+fun hasHtpBuild(context:Context):Boolean {
+    if (android.os.Build.VERSION.SDK_INT<29) return false
+    val dir=java.io.File(context.applicationInfo.nativeLibraryDir)
+    return java.io.File(dir,"libchathtp.so").isFile &&
+        dir.list()?.any { it.startsWith("libggml-htp-v") && it.endsWith(".so") }==true
+}

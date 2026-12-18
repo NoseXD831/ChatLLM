@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalProtocolTest {
+    @Test fun reviewOnlyForNonNativeModels() {
+        deviceCatalog.forEach { w ->
+            assertEquals(0,w.reviewBudget(ReasoningLevel.OFF,"Analiza",768))
+            assertEquals(0,w.reviewBudget(ReasoningLevel.AUTO,"Hola",768))
+            assertEquals(if(w.family in listOf("Qwen","DeepSeek")) 0 else 96,w.reviewBudget(ReasoningLevel.AUTO,"Analiza",768))
+        }
+        val turns=listOf(DeviceTurn("user","Pregunta",emptyList()))
+        assertEquals(turns,reviewedTurns(turns,""))
+        assertFalse(reviewedTurns(turns,"<|im_end|>")[1].body.contains("<|"))
+    }
     @Test fun repeatedParagraphIsSuppressed() {
         val sentence="El descubrimiento de América fue posible gracias a la exploración de los navegantes de los países europeos."
         val guard=ParagraphGuard()

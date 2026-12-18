@@ -90,6 +90,11 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
     auto mp = llama_model_default_params();
 #ifdef CHAT_VK
     mp.n_gpu_layers = layers;
+#elif defined(CHAT_HTP)
+    ggml_backend_dev_t devices[] = {ggml_backend_dev_by_name("HTP0"), nullptr};
+    if (!devices[0]) return -4;
+    mp.devices=devices;
+    mp.n_gpu_layers=99;
 #else
     mp.n_gpu_layers = 0;
 #endif
@@ -132,7 +137,11 @@ Java_me_rerere_ai_provider_DeviceEngine_generate(JNIEnv *env, jobject self, jstr
 #ifdef CHAT_CPU
     cp.n_threads=workers;
     cp.n_threads_batch=workers;
+#ifdef CHAT_HTP
+    cp.flash_attn_type=LLAMA_FLASH_ATTN_TYPE_DISABLED;
+#else
     cp.flash_attn=compact;
+#endif
     if (compact) cp.type_k=cp.type_v=GGML_TYPE_Q8_0;
     auto &ctx=cache.ctx;
     if (!ctx) {

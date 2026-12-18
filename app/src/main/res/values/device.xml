@@ -26,4 +26,9 @@
 <string name="llama_hint">Download and select a model to keep it in CPU memory for local chats while Android allows. Image chats retain a vision model. Turning this off restores the previous mode.</string>
 <string name="llama_ready">Model in memory</string>
 <string name="llama_wait">Model selected · not loaded yet</string>
+<string name="review_info">💡 Text Qwen3 and DeepSeek use native reasoning. Other built-in models can review a draft in two passes (2×). Turn this off for faster replies.</string>
+<string name="probe_title">Accelerator diagnostics · NNAPI</string>
+<string name="probe_info">ADD tests addition. Passing does not confirm NPU inference. This version generates on CPU or Vulkan.</string>
+<string name="probe_empty">Android exposes no dedicated accelerators via NNAPI.</string>
+<string name="probe_error">Test unavailable. Requires Android 10 or later and NNAPI.</string>
 </resources>
