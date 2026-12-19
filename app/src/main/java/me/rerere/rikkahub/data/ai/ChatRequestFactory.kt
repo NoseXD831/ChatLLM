@@ -119,13 +119,13 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (local) emptyList() else chatToolFactory.createTools(
+            tools = chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
-            ),
+            ).let { if (local) it.liteTools() else it },
         )
     }
 
@@ -235,7 +235,9 @@ class ChatRequestFactory(
         val assistant = turn.assistant
         val local = turn.providerSetting.id == me.rerere.ai.provider.liteId
         val spanish = context.resources.configuration.locales[0].language == "es"
-        val stepTools = turn.tools.forStep(messages)
+        val afterTool = local && messages.takeLastWhile { it.role != MessageRole.USER }
+            .any { msg -> msg.parts.any { it is UIMessagePart.Tool && it.isExecuted } }
+        val stepTools = if (afterTool) emptyList() else turn.tools.forStep(messages)
         val requestMessages = buildList {
             val system = buildString {
                 val effectiveSystemPrompt =
@@ -270,10 +272,10 @@ class ChatRequestFactory(
                         val now=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm z",java.util.Locale.US).format(java.util.Date())
                         appendLine(if (spanish) "Fecha y hora del dispositivo: $now" else "Device local date and time: $now")
                     }
-                    appendLine(liteReplyGuide(spanish))
+                    appendLine(liteReplyGuide(spanish, stepTools, afterTool))
                 }
                 // 工具prompt
-                stepTools.forEach { tool ->
+                if (!local) stepTools.forEach { tool ->
                     appendLine()
                     append(tool.systemPrompt(turn.model, messages))
                 }
@@ -283,7 +285,7 @@ class ChatRequestFactory(
             }
             addAll(messages.limitContext(assistant.contextMessageLimit).withContinuationHint())
         }.transforms(
-            // The local text model has no shell or file tools, even for a workspace agent.
+            // Local models use a short tool contract instead of the full workspace manual.
             transformers = if (local) sharedTransformers else inputTransformers,
             context = context,
             model = turn.model,

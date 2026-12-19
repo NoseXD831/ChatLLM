@@ -50,7 +50,10 @@ data class LiteWeights(
     val id get() = if (custom) "litert-$sha" else "$label · LiteRT-LM"
     val page get() = "https://huggingface.co/litert-community/$repo"
     val url get() = "$page/resolve/$revision/$filename"
-    val abilities get() = if (thinking == LiteThinking.OPTIONAL) listOf(ModelAbility.REASONING) else emptyList()
+    val abilities get() = buildList {
+        add(ModelAbility.TOOL)
+        if (thinking == LiteThinking.OPTIONAL) add(ModelAbility.REASONING)
+    }
     fun model() = Model(modelId=id, displayName=if (custom) "$label · LiteRT-LM" else id, abilities=abilities, contextLength=4096)
     fun file(dir: File) = File(dir, if (this == QWEN_SMALL) "qwen3-$sha.litertlm" else "$sha.litertlm")
     fun installed(dir: File) = file(dir).length() == bytes
