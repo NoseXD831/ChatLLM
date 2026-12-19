@@ -1,6 +1,11 @@
 package me.rerere.rikkahub.ui.pages.setting
 
-import android.net.Uri
+import android.provider.OpenableColumns
+import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowDown01
+import me.rerere.hugeicons.stroke.ArrowUp01
+import me.rerere.hugeicons.stroke.Download01
+import androidx.compose.ui.Alignment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -25,25 +30,24 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     val prefs = remember { context.getSharedPreferences("lite-metrics", 0) }
     val scope = rememberCoroutineScope()
     val status by LiteRuntime.status.collectAsState()
-    var catalog by remember { mutableStateOf(LiteWeights.entries.filter { it.installed(dir) }) }
+    var catalog by remember { mutableStateOf(emptyList<LiteWeights>()) }
     var gpu by remember { mutableStateOf(LiteRuntime.gpuEnabled(context)) }
-    var selected by androidx.compose.runtime.saveable.rememberSaveable {
-        mutableStateOf(status.weight ?: catalog.firstOrNull() ?: LiteWeights.QWEN_SMALL)
-    }
-    val weight = selected
-    val installed = weight in catalog
-    val active = status.weight == weight
-    val ready = active && status.ready
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val importKey = if (weight == LiteWeights.QWEN_SMALL) "import" else "import-${weight.sha}"
+    var deleting by remember { mutableStateOf<LiteWeights?>(null) }
+    var confirm by remember { mutableStateOf<LiteWeights?>(null) }
+    var copied by remember { mutableLongStateOf(0L) }
+    var importing by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf<LiteWeights?>(null) }
+    fun importKey(item: LiteWeights) = if (item == LiteWeights.QWEN_SMALL) "import" else "import-${item.sha}"
     var progress by remember { mutableIntStateOf(0) }
     var failure by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+
     val busy = job != null || status.running || status.loading
 
-    fun syncModels() {
-        val available = LiteWeights.entries.filter { it.installed(dir) }
+    suspend fun syncModels() {
+        val available = withContext(Dispatchers.IO) { LiteWeights.all(dir).filter { it.installed(dir) } }
         catalog = available
         vm.updateSettings { settings ->
             val old = settings.providers.find { it.id == liteId }
@@ -64,7 +68,7 @@ internal fun LiteControl(vm: SettingVM, query: String) {
 
     fun work(action: suspend () -> Unit) {
         failure = 0
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 action()
             } catch (e: CancellationException) {
@@ -77,30 +81,61 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 failure = R.string.lite_failed
             } finally {
                 job = null
+                downloading = null
+                importing = false
             }
         }
+        job?.start()
     }
-    fun install(uri: Uri?) = work {
-        progress = 0
-        withContext(Dispatchers.IO) {
-            val report: (Int) -> Unit = { ensureActive(); progress = it }
-            if (uri != null) {
+    fun download(item: LiteWeights) {
+        selected = item.sha
+        if (item.gated) {
+            uriHandler.openUri("${item.page}/blob/${item.revision}/${item.filename}")
+        } else confirm = item
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !busy) work {
+            importing = true
+            copied = 0
+            val item = withContext(Dispatchers.IO) {
                 require(uri.scheme == "content")
-                checkNotNull(context.contentResolver.openInputStream(uri)).use {
-                    weight.install(dir, it, report)
+                val resolver = context.contentResolver
+                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
                 }
-            } else {
-                liteClient.newCall(Request.Builder().url(weight.url).build()).execute().use {
-                    check(it.isSuccessful)
-                    weight.install(dir, it.body.byteStream(), report)
+                checkNotNull(resolver.openInputStream(uri)).use { input ->
+                    LiteRuntime.importModel(context, requireNotNull(name), input) { copied = it }
                 }
             }
-            prefs.edit().putBoolean(importKey, uri != null).apply()
+            prefs.edit().putBoolean(importKey(item), true).apply()
+            selected = item.sha
+            syncModels()
         }
-        syncModels()
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        if (it != null && !busy) install(it)
+
+    confirm?.let { item ->
+        AlertDialog(
+            onDismissRequest={ confirm=null },
+            title={ Text(item.label) },
+            text={ Text("Hugging Face · litert-community · ${item.bytes / 1048576} MiB") },
+            confirmButton={ TextButton(enabled=!busy, onClick={
+                confirm=null
+                work {
+                    downloading = item
+                    progress = 0
+                    withContext(Dispatchers.IO) {
+                        liteClient.newCall(Request.Builder().url(item.url).build()).execute().use { response ->
+                            check(response.isSuccessful)
+                            item.install(dir, response.body.byteStream()) { ensureActive(); progress = it }
+                        }
+                        prefs.edit().putBoolean(importKey(item), false).apply()
+                    }
+                    syncModels()
+                }
+            }) { Text(stringResource(R.string.lite_download)) } },
+            dismissButton={ TextButton(onClick={ confirm=null }) { Text(stringResource(android.R.string.cancel)) } }
+        )
     }
     Text("LiteRT-LM", style=MaterialTheme.typography.titleLarge)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -117,23 +152,47 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     if (status.ready) Text("${status.weight?.label} · ${if (status.gpu) "GPU" else "CPU"} · " +
         stringResource(R.string.lite_loaded))
     Spacer(Modifier.height(12.dp))
-    val shown = LiteWeights.entries.filter { entry ->
-        query.split(' ').all { entry.id.contains(it, ignoreCase=true) } || (busy && entry == weight)
+    OutlinedButton(enabled=!busy, onClick={ picker.launch(arrayOf("*/*")) }) {
+        Text(stringResource(R.string.lite_import))
+    }
+    Text(stringResource(R.string.lite_trusted), style=MaterialTheme.typography.bodySmall)
+    if (importing) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(if (copied < 0) stringResource(R.string.lite_validating) else "${copied / 1048576} MiB")
+        TextButton(onClick={ job?.cancel() }) { Text(stringResource(android.R.string.cancel)) }
+    }
+    if (failure != 0) Text(stringResource(failure), color=MaterialTheme.colorScheme.error)
+    val shown = (catalog.filter { it.custom } + LiteWeights.entries).filter { item ->
+        query.split(' ').all { "${item.label} LiteRT-LM".contains(it, ignoreCase=true) } || downloading == item
     }
     if (shown.isEmpty()) Text(stringResource(R.string.lite_no_match))
-    shown.forEach { item ->
-        val expanded = item == weight
+    shown.forEach { weight ->
+        val installed = weight in catalog
+        val active = status.weight == weight
+        val ready = active && status.ready
+        val expanded = selected == weight.sha
         OutlinedCard(Modifier.fillMaxWidth()) {
-            TextButton(enabled=!busy, onClick={ selected=item; failure=0 }, modifier=Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal=8.dp)) {
-                    Text(item.label, style=MaterialTheme.typography.titleMedium)
-                    Text("${item.bytes / 1048576} MiB · " + stringResource(when (item.thinking) {
-                        LiteThinking.ALWAYS -> R.string.lite_always
-                        LiteThinking.OPTIONAL -> R.string.lite_optional
-                        LiteThinking.NONE -> R.string.lite_text
-                    }), style=MaterialTheme.typography.bodySmall)
-                    if (!expanded && item in catalog) Text(stringResource(R.string.lite_installed))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick={ selected=if (expanded) null else weight.sha }, modifier=Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
+                        Text(weight.label, style=MaterialTheme.typography.titleMedium)
+                        Text("${weight.bytes / 1048576} MiB · " + stringResource(when (weight.thinking) {
+                            LiteThinking.ALWAYS -> R.string.lite_always
+                            LiteThinking.OPTIONAL -> R.string.lite_optional
+                            LiteThinking.NONE -> R.string.lite_text
+                        }), style=MaterialTheme.typography.bodySmall)
+                        if (!expanded && installed) Text(stringResource(R.string.lite_installed))
+                    }
+                    Icon(if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                        contentDescription=stringResource(if (expanded) R.string.lite_collapse else R.string.lite_expand))
                 }
+                if (!installed) IconButton(enabled=!busy, onClick={ download(weight) }) {
+                    Icon(HugeIcons.Download01, contentDescription=stringResource(R.string.lite_download))
+                }
+            }
+            if (downloading == weight) {
+                LinearProgressIndicator(progress={ progress/100f }, modifier=Modifier.fillMaxWidth())
+                TextButton(onClick={ job?.cancel() }) { Text("$progress% · " + stringResource(android.R.string.cancel)) }
             }
             if (expanded) Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.lite_info), style=MaterialTheme.typography.bodySmall)
@@ -143,29 +202,21 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                     active && status.running -> R.string.lite_running
                     ready -> R.string.lite_loaded
                     !installed -> R.string.lite_available
-                    prefs.getBoolean(importKey, false) -> R.string.lite_imported
+                    weight.custom || prefs.getBoolean(importKey(weight), false) -> R.string.lite_imported
                     else -> R.string.lite_downloaded
                 }))
                 if (busy) {
-                    if (!installed) {
-                        LinearProgressIndicator(progress={ progress/100f })
-                        TextButton(onClick={ job?.cancel() }) { Text(stringResource(android.R.string.cancel)) }
-                    } else LinearProgressIndicator()
+                    if (active && (status.loading || status.running)) LinearProgressIndicator()
                 } else if (!installed) {
-                    if (weight.gated) {
-                        Text(stringResource(R.string.lite_license))
-                        TextButton(onClick={ uriHandler.openUri("${weight.page}/blob/${weight.revision}/${weight.filename}") }) {
-                            Text("Hugging Face")
-                        }
-                    } else Button(onClick={ install(null) }) { Text(stringResource(R.string.lite_download)) }
+                    if (weight.gated) Text(stringResource(R.string.lite_license))
+                    Button(onClick={ download(weight) }) { Text(stringResource(R.string.lite_download)) }
                     TextButton(onClick={ picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.lite_import)) }
                 } else {
                     Button(onClick={ work {
                         if (ready) LiteRuntime.unload(context, weight) else LiteRuntime.load(context, weight)
                     } }) { Text(stringResource(if (ready) R.string.lite_unload else R.string.lite_load)) }
-                    TextButton(onClick={ deleting=true }) { Text(stringResource(R.string.lite_remove)) }
+                    TextButton(onClick={ deleting=weight }) { Text(stringResource(R.string.lite_remove)) }
                 }
-                if (failure != 0) Text(stringResource(failure), color=MaterialTheme.colorScheme.error)
                 if (active) status.failure?.let { Text(it, color=MaterialTheme.colorScheme.error) }
                 if (active) status.loadMs?.let {
                     Text(stringResource(when {
@@ -182,17 +233,18 @@ internal fun LiteControl(vm: SettingVM, query: String) {
         }
         Spacer(Modifier.height(8.dp))
     }
-    if (deleting) AlertDialog(
-        onDismissRequest={ deleting=false },
+    deleting?.let { weight -> AlertDialog(
+        onDismissRequest={ deleting=null },
         title={ Text(stringResource(R.string.lite_remove)) },
-        text={ Text(weight.id) },
+        text={ Text(weight.label) },
         confirmButton={ TextButton(enabled=!busy, onClick={
-            deleting=false
+            deleting=null
             work {
                 LiteRuntime.unload(context, weight, delete=true)
                 syncModels()
             }
         }) { Text(stringResource(android.R.string.ok)) } },
-        dismissButton={ TextButton(onClick={ deleting=false }) { Text(stringResource(android.R.string.cancel)) } }
+        dismissButton={ TextButton(onClick={ deleting=null }) { Text(stringResource(android.R.string.cancel)) } }
     )
+    }
 }

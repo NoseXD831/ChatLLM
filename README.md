@@ -2,7 +2,7 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 74 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-GPU-arm64.apk)**
+**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-Import-arm64.apk)**
 
 El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga por separado.
 
@@ -11,10 +11,17 @@ El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga po
 **Google LiteRT-LM 0.21.0 sustituye a Ollama y llama.cpp** como único motor local. Se retiraron sus gestores, bibliotecas nativas y controles de aceleración. La búsqueda web externa de Ollama sigue disponible como servicio independiente.
 
 - El catálogo incluye [nueve variantes de texto](LITERT-LM.md) para CPU o GPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes, herramientas ni aceleración por NPU.
-- El importador comprueba el tamaño y el SHA-256 del archivo. Los modelos GGUF anteriores permanecen en el dispositivo y requieren conversión para usarse con LiteRT-LM. El catálogo solo acepta la revisión indicada en la [guía técnica](LITERT-LM.md).
+- Cada modelo pendiente muestra un botón de descarga incluso con la ficha cerrada. Toca la flecha para abrir o cerrar los detalles. Abrir otra ficha cierra la anterior y conserva la descarga en curso.
+- Las descargas del catálogo se verifican por tamaño y SHA-256. Para Gemma 3, el botón abre Hugging Face para aceptar las condiciones y descargar el archivo.
 - El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras dos minutos de inactividad. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
 
 > **Si actualizas desde una versión anterior**, revisa el modelo seleccionado antes de enviar mensajes en chats antiguos. Si el modelo anterior ya no existe, el asistente puede usar su modelo predeterminado, incluido un proveedor en la nube.
+
+## Cómo añadir un modelo propio
+
+En **Configuración → Proveedores → Local**, elige CPU o GPU y toca **Importar modelo .litertlm**. Selecciona un archivo de confianza desde el almacenamiento del teléfono. ChatLLM hace una copia privada, libera el modelo activo y prueba una generación breve antes de registrar el nuevo archivo. Si la prueba falla con GPU, puedes volver a intentarlo con CPU.
+
+Los modelos propios aparecen al principio de la lista. Los archivos idénticos se reconocen aunque tengan otro nombre. Eliminar una copia local conserva el archivo original. La importación admite chat de texto con LiteRT-LM. Cambiar la extensión de un GGUF no lo convierte en un modelo compatible.
 
 ## Cómo probar el modelo local
 
@@ -27,9 +34,9 @@ La CPU está seleccionada de forma predeterminada. Si el controlador de tu telé
 
 ## Verificación de esta versión
 
-Pasaron seis pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
+Pasaron ocho pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
 
-**SHA-256 del APK ARM64** `353bca3c9163ae0bb911d1622ffe3e924b8efddde4967220042514c14c4fd42c`
+**SHA-256 del APK ARM64** `9b1690347eae85fba73953d2a1e745e57e9fd2a7c0056cf3ab97a9c981ecb6c6`
 
 ## Proyecto y licencia
 

@@ -82,7 +82,44 @@ object LiteRuntime {
             if (delete) {
                 val file = weight.file(context.noBackupFilesDir)
                 check(!file.exists() || file.delete())
+                if (weight.custom) weight.metadata(context.noBackupFilesDir).delete()
                 if (state.value.weight == weight) state.value = LiteStatus()
+            }
+        }
+    }
+
+    private fun initialize(context: Context, weight: LiteWeights, file: java.io.File, gpu: Boolean): Engine {
+        val memory = android.app.ActivityManager.MemoryInfo()
+        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
+        check(!memory.lowMemory && (!weight.heavy || memory.availMem > weight.bytes + 1024L * 1024 * 1024)) {
+            "Insufficient available RAM"
+        }
+        val cache = context.cacheDir.resolve("litert-lm/${weight.sha}/${if (gpu) "gpu" else "cpu"}").apply { mkdirs() }
+        ExperimentalFlags.enableBenchmark = true
+        val next = Engine(EngineConfig(modelPath=file.absolutePath, backend=if (gpu) Backend.GPU() else Backend.CPU(),
+            maxNumTokens=4096, cacheDir=cache.absolutePath))
+        try {
+            next.initialize()
+        } catch (e: Throwable) {
+            runCatching { next.close() }
+            throw e
+        }
+        return next
+    }
+
+    suspend fun importModel(
+        context: Context, name: String, input: java.io.InputStream, progress: (Long) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            importWeight(context.noBackupFilesDir, name, input, progress) { file, weight ->
+                progress(-1L)
+                release()
+                initialize(context, weight, file, gpuEnabled(context)).use { candidate ->
+                    candidate.createConversation(ConversationConfig(maxOutputToken=4)).use { session ->
+                        val result = session.sendMessage("Hello")
+                        require(result.contents.toString().isNotBlank() || result.channels.values.any { it.isNotBlank() })
+                    }
+                }
             }
         }
     }
@@ -105,21 +142,7 @@ object LiteRuntime {
                     state.value = LiteStatus(weight=weight, gpu=gpu, loading=true, beforeKiB=Debug.getPss().toInt(),
                         first=!prefs.contains(file.name))
                     check(weight.installed(context.noBackupFilesDir))
-                    val memory = android.app.ActivityManager.MemoryInfo()
-                    context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
-                    check(!memory.lowMemory && (!weight.heavy || memory.availMem > weight.bytes + 1024L * 1024 * 1024)) {
-                        "Insufficient available RAM"
-                    }
-                    val cache = context.cacheDir.resolve("litert-lm/${weight.sha}/${if (gpu) "gpu" else "cpu"}").apply { mkdirs() }
-                    ExperimentalFlags.enableBenchmark = true
-                    val next = Engine(EngineConfig(modelPath=file.absolutePath, backend=if (gpu) Backend.GPU() else Backend.CPU(),
-                        maxNumTokens=4096, cacheDir=cache.absolutePath))
-                    try {
-                        next.initialize()
-                    } catch (e: Throwable) {
-                        runCatching { next.close() }
-                        throw e
-                    }
+                    val next = initialize(context, weight, file, gpu)
                     engine = next
                     state.value = state.value.copy(ready=true, loading=false,
                         loadMs=elapsedRealtime()-start, initializedKiB=Debug.getPss().toInt())
@@ -143,7 +166,7 @@ object LiteRuntime {
     internal suspend fun respond(context: Context, messages: List<UIMessage>, params: TextGenerationParams,
                                  output: suspend (String, Boolean) -> Unit) {
         val start = elapsedRealtime()
-        val weight = LiteWeights.entries.single { it.id == params.model.modelId }
+        val weight = withContext(Dispatchers.IO) { LiteWeights.all(context.noBackupFilesDir).single { it.id == params.model.modelId } }
         val thinking = weight.thinks(params.reasoningLevel)
         val optional = weight.thinking == LiteThinking.OPTIONAL
         val turns = messages.mapNotNull { msg ->
@@ -190,8 +213,9 @@ object LiteRuntime {
 
 internal class LiteProvider(private val context: Context) : Provider<ProviderSetting.OpenAI> {
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI) =
-        providerSetting.models.filter { model ->
-            LiteWeights.entries.any { it.id == model.modelId && it.installed(context.noBackupFilesDir) }
+        withContext(Dispatchers.IO) {
+            val installed = LiteWeights.all(context.noBackupFilesDir).filter { it.installed(context.noBackupFilesDir) }
+            providerSetting.models.filter { model -> installed.any { it.id == model.modelId } }
         }
 
 

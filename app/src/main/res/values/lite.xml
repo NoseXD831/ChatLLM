@@ -7,11 +7,11 @@
     <string name="lite_imported">Imported</string>
     <string name="lite_downloaded">Downloaded</string>
     <string name="lite_download">Download from Hugging Face</string>
-    <string name="lite_import">Import matching .litertlm</string>
+    <string name="lite_import">Import .litertlm model</string>
     <string name="lite_unload">Release memory</string>
     <string name="lite_load">Load into memory</string>
     <string name="lite_remove">Delete local copy</string>
-    <string name="lite_incompatible">Invalid file. Import the exact .litertlm file for the selected model.</string>
+    <string name="lite_incompatible">Invalid or incompatible .litertlm file. Check the file and selected processor.</string>
     <string name="lite_failed">Operation failed. Check storage, network and available RAM.</string>
     <string name="lite_warm">Warm engine</string>
     <string name="lite_first">First initialization</string>
@@ -25,4 +25,8 @@
     <string name="lite_installed">Installed</string>
     <string name="lite_heavy">Experimental. High memory use can close the app on phones with 8 GB of RAM.</string>
     <string name="lite_license">Accept the terms on Hugging Face, download this file and import it here.</string>
+    <string name="lite_trusted">Use trusted sources only. ChatLLM tests the model locally before adding it. Importing another model unloads the active one.</string>
+    <string name="lite_validating">Testing text generation…</string>
+    <string name="lite_expand">Show model details</string>
+    <string name="lite_collapse">Hide model details</string>
 </resources>
