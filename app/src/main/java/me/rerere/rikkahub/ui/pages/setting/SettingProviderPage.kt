@@ -223,10 +223,10 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
             )
 
 
-            if (local && "LiteRT-LM Qwen3-0.6B INT4".contains(searchQuery, ignoreCase = true)) {
+            if (local) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp).padding(bottom = innerPadding.calculateBottomPadding() + 20.dp)) {
-                    LiteControl(vm)
+                    LiteControl(vm, searchQuery)
                 }
             }
             if (!local) LazyColumn(

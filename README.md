@@ -2,7 +2,7 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · 68 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-only-arm64.apk)**
+**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 74 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-GPU-arm64.apk)**
 
 El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga por separado.
 
@@ -10,7 +10,7 @@ El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga po
 
 **Google LiteRT-LM 0.21.0 sustituye a Ollama y llama.cpp** como único motor local. Se retiraron sus gestores, bibliotecas nativas y controles de aceleración. La búsqueda web externa de Ollama sigue disponible como servicio independiente.
 
-- El catálogo admite **Qwen3-0.6B INT4** para texto en CPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes, herramientas ni aceleración por NPU.
+- El catálogo incluye [nueve variantes de texto](LITERT-LM.md) para CPU o GPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes, herramientas ni aceleración por NPU.
 - El importador comprueba el tamaño y el SHA-256 del archivo. Los modelos GGUF anteriores permanecen en el dispositivo y requieren conversión para usarse con LiteRT-LM. El catálogo solo acepta la revisión indicada en la [guía técnica](LITERT-LM.md).
 - El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras dos minutos de inactividad. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
 
@@ -19,14 +19,17 @@ El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga po
 ## Cómo probar el modelo local
 
 1. Abre **Configuración → Proveedores → Local**.
-2. Descarga Qwen3-0.6B INT4 desde Hugging Face o importa el archivo compatible de 328 MiB.
+2. Elige CPU o GPU. Descarga Qwen3-0.6B INT4 desde Hugging Face o importa el archivo compatible de 328 MiB.
 3. Pulsa **Cargar en memoria** y selecciona **Qwen3-0.6B · INT4 · LiteRT-LM** en el chat.
+4. Usa la bombilla para activar o desactivar el razonamiento en Qwen3 de 0,6B o 1,7B y MiniCPM5.
 
-## Estado de las pruebas
+La CPU está seleccionada de forma predeterminada. Si el controlador de tu teléfono falla al cargar el modelo en GPU, vuelve a CPU. Qwen3-4B Thinking y Gemma 4 E2B pueden agotar la memoria de dispositivos con 8 GB de RAM.
 
-Se compilaron y verificaron los APK ARM64, x86_64 y universal. Pasaron cuatro pruebas unitarias de integridad, migración y selección de proveedores. Quedan pendientes la instalación de esta compilación en Android, la inferencia real, la cancelación y las mediciones de rendimiento en el teléfono.
+## Verificación de esta versión
 
-**SHA-256 del APK ARM64** `e519f2d02daa319d1b943b618bb3005898d305f17444e955379840705a435a8d`
+Pasaron seis pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
+
+**SHA-256 del APK ARM64** `353bca3c9163ae0bb911d1622ffe3e924b8efddde4967220042514c14c4fd42c`
 
 ## Proyecto y licencia
 

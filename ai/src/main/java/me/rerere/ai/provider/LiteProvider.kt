@@ -16,6 +16,8 @@ import me.rerere.ai.ui.UIMessagePart
 import kotlin.uuid.Uuid
 
 data class LiteStatus(
+    val weight: LiteWeights? = null,
+    val gpu: Boolean = false,
     val loading: Boolean = false,
     val ready: Boolean = false,
     val running: Boolean = false,
@@ -64,35 +66,53 @@ object LiteRuntime {
         old.close()
     }
 
-    suspend fun unload(context: Context, delete: Boolean = false) = withContext(Dispatchers.IO) {
+    fun gpuEnabled(context: Context) = context.getSharedPreferences("lite-metrics", 0).getBoolean("gpu", false)
+
+    suspend fun selectGpu(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
         lock.withLock {
             release()
+            context.getSharedPreferences("lite-metrics", 0).edit().putBoolean("gpu", enabled).apply()
+            state.value = LiteStatus(gpu=enabled)
+        }
+    }
+
+    suspend fun unload(context: Context, weight: LiteWeights, delete: Boolean = false) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (state.value.weight == weight) release()
             if (delete) {
-                val file = LiteWeights.file(context.noBackupFilesDir)
+                val file = weight.file(context.noBackupFilesDir)
                 check(!file.exists() || file.delete())
-                state.value = LiteStatus()
+                if (state.value.weight == weight) state.value = LiteStatus()
             }
         }
     }
 
-    suspend fun load(context: Context) = run(context) { _, _ -> }
+    suspend fun load(context: Context, weight: LiteWeights) = run(context, weight) { _, _ -> }
 
-    internal suspend fun run(context: Context, generate: suspend (Engine, Boolean) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun run(context: Context, weight: LiteWeights, generate: suspend (Engine, Boolean) -> Unit) = withContext(Dispatchers.IO) {
         lock.withLock {
             idle?.cancel()
             val start = elapsedRealtime()
+            val gpu = gpuEnabled(context)
+            if (weight != state.value.weight || gpu != state.value.gpu) release()
             val warm = engine != null
             try {
                 if (!warm) {
                     watchMemory(context.applicationContext)
-                    val file = LiteWeights.file(context.noBackupFilesDir)
-                    check(file.length() == LiteWeights.bytes)
+                    val file = weight.file(context.noBackupFilesDir)
+
                     val prefs = context.getSharedPreferences("lite-metrics", 0)
-                    state.value = LiteStatus(loading=true, beforeKiB=Debug.getPss().toInt(),
+                    state.value = LiteStatus(weight=weight, gpu=gpu, loading=true, beforeKiB=Debug.getPss().toInt(),
                         first=!prefs.contains(file.name))
-                    val cache = context.cacheDir.resolve("litert-lm").apply { mkdirs() }
+                    check(weight.installed(context.noBackupFilesDir))
+                    val memory = android.app.ActivityManager.MemoryInfo()
+                    context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
+                    check(!memory.lowMemory && (!weight.heavy || memory.availMem > weight.bytes + 1024L * 1024 * 1024)) {
+                        "Insufficient available RAM"
+                    }
+                    val cache = context.cacheDir.resolve("litert-lm/${weight.sha}/${if (gpu) "gpu" else "cpu"}").apply { mkdirs() }
                     ExperimentalFlags.enableBenchmark = true
-                    val next = Engine(EngineConfig(modelPath=file.absolutePath, backend=Backend.CPU(),
+                    val next = Engine(EngineConfig(modelPath=file.absolutePath, backend=if (gpu) Backend.GPU() else Backend.CPU(),
                         maxNumTokens=4096, cacheDir=cache.absolutePath))
                     try {
                         next.initialize()
@@ -121,9 +141,11 @@ object LiteRuntime {
     }
 
     internal suspend fun respond(context: Context, messages: List<UIMessage>, params: TextGenerationParams,
-                                 output: suspend (String) -> Unit) {
+                                 output: suspend (String, Boolean) -> Unit) {
         val start = elapsedRealtime()
-        require(params.model.modelId == LiteWeights.name)
+        val weight = LiteWeights.entries.single { it.id == params.model.modelId }
+        val thinking = weight.thinks(params.reasoningLevel)
+        val optional = weight.thinking == LiteThinking.OPTIONAL
         val turns = messages.mapNotNull { msg ->
             val text = msg.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
             if (text.isBlank()) null else msg.role to text
@@ -134,23 +156,26 @@ object LiteRuntime {
         val history = chat.dropLast(1).map { (role, text) ->
             if (role == MessageRole.USER) Message.user(text) else Message.model(text)
         }
-        run(context) { loaded, warm ->
+        run(context, weight) { loaded, warm ->
             state.value = state.value.copy(running=true, ttftMs=null, totalMs=null, speed=null,
                 failure=null, warm=warm, endKiB=null)
             val config = ConversationConfig(
                 systemInstruction=system.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
-                initialMessages=history, maxOutputToken=(params.maxTokens ?: 512).coerceIn(1, 2048)
+                thinkingConfig = if (optional) ThinkingConfig(enableThinking = thinking) else null,
+                extraContext = if (optional) mapOf("enable_thinking" to thinking) else emptyMap(),
+                initialMessages=history, maxOutputToken=(params.maxTokens ?: if (thinking) 2048 else 512).coerceIn(1, 2048)
             )
             loaded.createConversation(config).use { session ->
                 try {
                     session.sendMessageStream(chat.last().second).collect { chunk ->
+                        if (thinking) chunk.channels["thought"]?.takeIf { it.isNotEmpty() }?.let { output(it, true) }
                         val delta = chunk.contents.toString()
                         if (delta.isNotEmpty()) {
                             if (state.value.ttftMs == null) state.value = state.value.copy(ttftMs=elapsedRealtime()-start)
-                            output(delta)
+                            output(delta, false)
                         }
                     }
-                    check(state.value.ttftMs != null)
+                    check(state.value.ttftMs != null) { "No final text. Check the output token limit." }
                     val speed = runCatching { session.getBenchmarkInfo().lastDecodeTokensPerSecond }.getOrNull()
                     state.value = state.value.copy(running=false, totalMs=elapsedRealtime()-start,
                         speed=speed?.takeIf { it.isFinite() && it > 0 }, endKiB=Debug.getPss().toInt())
@@ -165,8 +190,9 @@ object LiteRuntime {
 
 internal class LiteProvider(private val context: Context) : Provider<ProviderSetting.OpenAI> {
     override suspend fun listModels(providerSetting: ProviderSetting.OpenAI) =
-        providerSetting.models.filter { it.modelId == LiteWeights.name &&
-            LiteWeights.file(context.noBackupFilesDir).length() == LiteWeights.bytes }
+        providerSetting.models.filter { model ->
+            LiteWeights.entries.any { it.id == model.modelId && it.installed(context.noBackupFilesDir) }
+        }
 
 
     override suspend fun generateText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
@@ -184,9 +210,23 @@ internal class LiteProvider(private val context: Context) : Provider<ProviderSet
     override suspend fun streamText(providerSetting: ProviderSetting.OpenAI, messages: List<UIMessage>,
                                     params: TextGenerationParams): Flow<StreamChunk> = channelFlow {
         val id = Uuid.random().toString()
-        send(StreamChunk.TextStart(id))
-        LiteRuntime.respond(context, messages, params) { send(StreamChunk.TextDelta(id, it)) }
-        send(StreamChunk.TextEnd(id))
+        var reasoning = false
+        var started = false
+        LiteRuntime.respond(context, messages, params) { delta, thought ->
+            if (thought) {
+                if (!reasoning) send(StreamChunk.ReasoningStart(id))
+                reasoning = true
+                send(StreamChunk.ReasoningDelta(id, delta))
+            } else {
+                if (reasoning) send(StreamChunk.ReasoningEnd(id))
+                reasoning = false
+                if (!started) send(StreamChunk.TextStart(id))
+                started = true
+                send(StreamChunk.TextDelta(id, delta))
+            }
+        }
+        if (reasoning) send(StreamChunk.ReasoningEnd(id))
+        if (started) send(StreamChunk.TextEnd(id))
         send(StreamChunk.Finish("stop", id, params.model.modelId))
     }
 }

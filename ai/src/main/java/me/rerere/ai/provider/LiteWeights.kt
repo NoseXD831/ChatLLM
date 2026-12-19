@@ -7,13 +7,50 @@ import kotlin.uuid.Uuid
 
 val liteId = Uuid.parse("cf85762a-be31-484c-bf9c-7a29cc382d2c")
 
-object LiteWeights {
-    const val name = "Qwen3-0.6B · INT4 · LiteRT-LM"
-    const val bytes = 343490560L
-    const val url = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm"
-    private const val sha = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0"
-    fun model() = Model(modelId=name, displayName=name, abilities=emptyList(), contextLength=4096)
-    fun file(dir: File) = File(dir, "qwen3-$sha.litertlm")
+enum class LiteThinking { NONE, OPTIONAL, ALWAYS }
+
+enum class LiteWeights(
+    val label: String, val repo: String, val revision: String, val filename: String,
+    val bytes: Long, val sha: String, val thinking: LiteThinking = LiteThinking.NONE,
+    val gated: Boolean = false, val heavy: Boolean = false,
+) {
+    QWEN_SMALL("Qwen3-0.6B · INT4", "Qwen3-0.6B", "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
+        "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm", 343490560L,
+        "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0", LiteThinking.OPTIONAL),
+    QWEN_17_Q4("Qwen3-1.7B · INT4", "Qwen3-1.7B", "3e71fdc616e563401dead2e0992fbf39c79390f6",
+        "Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm", 977184032L,
+        "2a72330b504a6596d53a2c00923c57173b10f1b83e6a541213ffec08d1fc5de8", LiteThinking.OPTIONAL),
+    QWEN_17_Q8("Qwen3-1.7B · INT8", "Qwen3-1.7B", "3e71fdc616e563401dead2e0992fbf39c79390f6",
+        "Qwen3_1.7B.litertlm", 1754890240L,
+        "e40599625f3e446d6522674586a40566d6a3a117af608f6e9ea46ac86d326461", LiteThinking.OPTIONAL),
+    GEMMA_3("Gemma 3 1B · INT4", "Gemma3-1B-IT", "a9bd85643f05cdb1e5cd5af7ba4e74b0e8210ca0",
+        "Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm", 584417280L,
+        "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be", gated = true),
+    MINI("MiniCPM5-1B · INT4/8", "MiniCPM5-1B", "4f39a7a6864dd0cc1ed9361b4ae51e7acd46d86c",
+        "minicpm_wi4b32_wi8_afp32.litertlm", 792619648L,
+        "ee1b70697ef583c46d26df5772055946d4ca2a9a80b059149bb51f4ab9646863", LiteThinking.OPTIONAL),
+    QWEN_25("Qwen2.5-1.5B Instruct · INT8", "Qwen2.5-1.5B-Instruct", "60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b",
+        "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm", 1597922856L,
+        "c4a9b7289365ab80fe599b844b77ad253eb3c53fb0e5d963d699146a6f01255e"),
+    DEEPSEEK("DeepSeek R1 Distill Qwen 1.5B · INT8", "DeepSeek-R1-Distill-Qwen-1.5B", "1e4af2ff557cbb7b7ff12ff4b0a7a1fac1f126a5",
+        "DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm", 1833451520L,
+        "69b35f01759eed765641ab4af589bbe98131fd2825662a086d9037409b8c1295", LiteThinking.ALWAYS),
+    QWEN_4B("Qwen3-4B Thinking · INT4", "Qwen3-4B-Thinking-2507", "ac65bc03b1ad96f1a79bf5be013f4ab97b01ba44",
+        "Qwen3_4b_thinking_dynamic_wi4b32_afp32.litertlm", 2274213888L,
+        "7552c685cecd29145f92e7ba3b0f075eecdc5d2c5c15f45fda1e7bc9bda7d183", LiteThinking.ALWAYS, heavy = true),
+    GEMMA_4("Gemma 4 E2B", "gemma-4-E2B-it-litert-lm", "c6a1202a829ddd234650c1adaebfa7215c935c8b",
+        "gemma-4-E2B-it.litertlm", 2481831936L,
+        "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", heavy = true);
+
+    val id get() = "$label · LiteRT-LM"
+    val page get() = "https://huggingface.co/litert-community/$repo"
+    val url get() = "$page/resolve/$revision/$filename"
+    val abilities get() = if (thinking == LiteThinking.OPTIONAL) listOf(ModelAbility.REASONING) else emptyList()
+    fun model() = Model(modelId=id, displayName=id, abilities=abilities, contextLength=4096)
+    fun file(dir: File) = File(dir, if (this == QWEN_SMALL) "qwen3-$sha.litertlm" else "$sha.litertlm")
+    fun installed(dir: File) = file(dir).length() == bytes
+    fun thinks(level: me.rerere.ai.core.ReasoningLevel) =
+        thinking == LiteThinking.ALWAYS || (thinking == LiteThinking.OPTIONAL && level.isEnabled)
     fun install(dir: File, input: InputStream, progress: (Int) -> Unit) {
         check(dir.usableSpace > bytes + 64_000_000)
         verifiedCopy(input, file(dir), bytes, sha, progress)

@@ -1,26 +1,36 @@
 # ChatLLM · LiteRT-LM en evaluación
 
-Base dd4ba15. En Configuración → Proveedores → Local, la tarjeta de Qwen3 permite descargar explícitamente desde Hugging Face o importar con el selector de Android. Elige después Qwen3-0.6B · INT4 · LiteRT-LM en el selector del chat. «Cargar en memoria» precarga el modelo, sin cambiar conversaciones. «Eliminar copia local» conserva el archivo original externo. La aplicación no convierte GGUF.
+En Configuración → Proveedores → Local, la tarjeta de Qwen3 permite descargar explícitamente desde Hugging Face o importar con el selector de Android. Elige después Qwen3-0.6B · INT4 · LiteRT-LM en el selector del chat. «Cargar en memoria» precarga el modelo, sin cambiar conversaciones. «Eliminar copia local» conserva el archivo original externo. La aplicación no convierte GGUF.
 
 ## Arquitectura y alcance
 
-- Android minSdk 26, target 37. El AAR de LiteRT-LM 0.21.0 y los AAR de LiteRT 2.5.0 declaran minSdk 24 y distribuyen arm64-v8a y x86_64. Se excluye litert-gpu y se usa Backend.CPU(). No se añade QNN. LiteRT-LM es el único motor local. Se conservan los avisos legales históricos.
-- ProviderManager enruta el UUID reservado a LiteProvider. Reutiliza el registro serializable existente de modelos, ChatRequestFactory y StreamChunkHandler. OfflineChoice conserva la selección explícita. Los proveedores externos y su transporte permanecen separados. La normalización de preferencias descarta solo los dos UUID internos retirados. La búsqueda web externa sigue disponible.
+- Android minSdk 26, target 37. El AAR de LiteRT-LM 0.21.0 y los AAR de LiteRT 2.5.0 declaran minSdk 24 y distribuyen arm64-v8a y x86_64. La preferencia persistente selecciona Backend.CPU() o Backend.GPU(). Cambiar de modelo o procesador libera el motor anterior y separa las cachés de compilación. No se añade QNN. LiteRT-LM es el único motor local. Se conservan los avisos legales históricos.
+- ProviderManager enruta el UUID reservado a LiteProvider. Reutiliza el registro serializable existente de modelos, ChatRequestFactory y StreamChunkHandler. Los proveedores externos y su transporte permanecen separados. La normalización de preferencias descarta solo los dos UUID internos retirados. La búsqueda web externa sigue disponible.
 - LiteWeights acepta exclusivamente tamaño y SHA-256 de la revisión indicada. Copia temporal en noBackupFilesDir, publicación por rename, sin descargar al arrancar. Un archivo correcto acredita procedencia e integridad. Su ejecución en este dispositivo aún requiere una prueba.
 - LiteRuntime serializa el acceso al motor y libera los pesos con presión de memoria, manualmente y tras dos minutos de inactividad. Reutiliza Engine y su directorio de caché. Crea una Conversation por solicitud con instrucciones e historial textual por roles. Esto permite regenerar y cambiar de rama sin compartir KV entre chats. No hay reutilización incremental de KV entre turnos. El límite de 4096 incluye entrada y salida. No hay poda por token exacto. Evitar historiales extensos durante esta prueba.
-- sendMessageStream alimenta el flujo normal de texto. El cierre anticipado solicita cancelProcess y se cierra la conversación. La inicialización nativa puede terminar antes de atender una cancelación. La fase cubre solo texto. Quedan pendientes visión, llamadas a herramientas, razonamiento separado y paridad de parámetros de muestreo.
+- sendMessageStream alimenta el flujo normal de texto. El cierre anticipado solicita cancelProcess y se cierra la conversación. La inicialización nativa puede terminar antes de atender una cancelación. La fase cubre solo texto. Quedan pendientes visión, llamadas a herramientas, paridad de parámetros de muestreo.
 
-## Evidencia de modelos
+## Catálogo de texto experimental
 
-| Fuente | Artefacto y memoria | Decisión |
-|---|---|---|
-| [Qwen3 0.6B](https://huggingface.co/litert-community/Qwen3-0.6B/tree/8d42ab5f1db14cad987fac57aeb17d070f9e180d) | Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm, 343490560 bytes, INT4, CPU desde 0.18 según la ficha, 4096 tokens. RAM pendiente para esta variante | Único artefacto admitido en evaluación |
-| [Gemma 3 270M](https://huggingface.co/litert-community/gemma-3-270m-it) | gemma3-270m-it-q8.litertlm, 304005120 bytes, acceso condicionado. RAM sin verificar | Sin descarga integrada |
-| [Phi 4 Mini](https://huggingface.co/litert-community/Phi-4-mini-instruct) | Q8 EKV4096, 3910090752 bytes. La ficha indica pico RSS CPU de 5308 MB | Pendiente de probar la plantilla y presión de memoria |
-| [DeepSeek R1 Distill Qwen 1.5B](https://huggingface.co/litert-community/DeepSeek-R1-Distill-Qwen-1.5B) | Q8 EKV4096, 1833451520 bytes. La ficha indica pico RSS CPU de 2221 MB | No extrapolar a otros DeepSeek |
-| [Multimodalidad](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/docs/api/kotlin/getting_started.md) | La API contempla imágenes y audio según el paquete y backend configurados. Memoria y versión específica por verificar | Ningún modelo visual habilitado |
+Cada enlace apunta a la revisión fijada en LiteWeights. El tamaño corresponde al archivo en disco. La RAM necesaria depende del dispositivo, del controlador y del contexto.
 
-Los valores publicados corresponden a pruebas de terceros. El tamaño en disco no determina el mínimo de RAM. Fuentes adicionales [LiteRT](https://github.com/google-ai-edge/LiteRT), [LiteRT-LM](https://developers.google.com/edge/litert-lm), [Conversation](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt) y [POM](https://dl.google.com/dl/android/maven2/com/google/ai/edge/litertlm/litertlm-android/0.21.0/litertlm-android-0.21.0.pom).
+| Modelo | Descarga | Razonamiento en ChatLLM |
+|---|---:|---|
+| [Qwen3-0.6B · INT4](https://huggingface.co/litert-community/Qwen3-0.6B/blob/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm) | 327 MiB | Opcional |
+| [Qwen3-1.7B · INT4](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm) | 931 MiB | Opcional |
+| [Qwen3-1.7B · INT8](https://huggingface.co/litert-community/Qwen3-1.7B/blob/3e71fdc616e563401dead2e0992fbf39c79390f6/Qwen3_1.7B.litertlm) | 1673 MiB | Opcional |
+| [Gemma 3 1B · INT4](https://huggingface.co/litert-community/Gemma3-1B-IT/blob/a9bd85643f05cdb1e5cd5af7ba4e74b0e8210ca0/Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096.litertlm) | 557 MiB | Sin interruptor |
+| [MiniCPM5-1B · INT4/8](https://huggingface.co/litert-community/MiniCPM5-1B/blob/4f39a7a6864dd0cc1ed9361b4ae51e7acd46d86c/minicpm_wi4b32_wi8_afp32.litertlm) | 755 MiB | Opcional |
+| [Qwen2.5-1.5B Instruct · INT8](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/blob/60257f9f1d00ca1f24cc5ce3b829b4139be1ca2b/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.litertlm) | 1523 MiB | Sin interruptor |
+| [DeepSeek R1 Distill Qwen 1.5B · INT8](https://huggingface.co/litert-community/DeepSeek-R1-Distill-Qwen-1.5B/blob/1e4af2ff557cbb7b7ff12ff4b0a7a1fac1f126a5/DeepSeek-R1-Distill-Qwen-1.5B_multi-prefill-seq_q8_ekv4096.litertlm) | 1748 MiB | Fijo |
+| [Qwen3-4B Thinking · INT4](https://huggingface.co/litert-community/Qwen3-4B-Thinking-2507/blob/ac65bc03b1ad96f1a79bf5be013f4ab97b01ba44/Qwen3_4b_thinking_dynamic_wi4b32_afp32.litertlm) | 2168 MiB | Fijo |
+| [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm) | 2366 MiB | Sin interruptor |
+
+- La bombilla alterna entre apagado y automático en los modelos con razonamiento opcional. Los modelos de razonamiento fijo pueden consumir todo el límite de salida antes de dar una respuesta. Cuando LiteRT-LM entrega un canal `thought`, ChatLLM lo separa del texto final.
+- Gemma 3 requiere aceptar las condiciones en Hugging Face e importar el archivo. Los demás modelos se descargan bajo petición. Ningún modelo viene dentro del APK.
+- CPU es la opción inicial. GPU requiere un controlador compatible. Si falla, cambia manualmente a CPU. La selección indica el backend solicitado, sin garantizar que todas las operaciones usen la GPU.
+- Qwen3-4B Thinking y Gemma 4 E2B son experimentales. Para estas dos variantes la app solicita más memoria libre que el tamaño del archivo más 1 GiB como precaución. Esta comprobación no garantiza que quepan en RAM.
+- La compatibilidad real, la generación y los tiempos de cada variante siguen pendientes de validación en el teléfono. Consulta la [API de LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/docs/api/kotlin/getting_started.md).
 
 ## Protocolo de validación pendiente en el Infinix
 
@@ -29,7 +39,7 @@ Los valores publicados corresponden a pruebas de terceros. El tamaño en disco n
 3. Registrar carga en ms, TTFT hasta el primer fragmento de texto, total hasta fin del flujo, velocidad de decodificación de BenchmarkInfo y PSS del proceso en KiB antes/después de inicializar y al acabar. TTFT y total incluyen la espera por el motor. PSS son muestras, no un pico. El panel conserva la última ejecución en memoria. Registrar aparte errores y comparar medianas por escenario. Faltan mediciones frente a la versión anterior.
 4. Interrumpir mientras llegan fragmentos, comprobar que cesa el trabajo y repetir. Probar seguimiento de una palabra de control en el mismo chat, otro chat limpio, cambio de rama, historial largo, reinicio, descarga de RAM, borrado de copia y selección posterior. Verificar chat OpenRouter, MCP y Hermes con servidores autorizados en dispositivos de prueba.
 
-## Entrega con motor único
+## Versión anterior de referencia con CPU
 
 - APK playDebug ARM64, SHA-256 `e519f2d02daa319d1b943b618bb3005898d305f17444e955379840705a435a8d`.
 - Gradle completó assemblePlayDebug. Los APK ARM64, x86_64 y universal pasaron apksigner verify y zipalign a 16 KiB. En los tres se comprobó la presencia de LiteProvider y liblitertlm_jni, y la ausencia de las clases de los dos motores retirados, de sus bibliotecas libchat y libggml y de la anterior URL local.

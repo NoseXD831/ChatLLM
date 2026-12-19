@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.data.datastore
 
+import me.rerere.ai.provider.LiteWeights
+import me.rerere.ai.provider.liteId
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
@@ -62,7 +65,13 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             ?: settings.assistants.firstOrNull()?.id
             ?: settings.assistantId,
         providers = settings.providers.distinctBy { it.id }.map { provider ->
-            provider.copyProvider(models = provider.models.distinctBy { model -> model.id })
+            val models = provider.models.distinctBy { model -> model.id }
+            if (provider.id != liteId) provider.copyProvider(models = models)
+            else provider.copyProvider(models = models.map { model ->
+                // Upgrade the installed text model without changing existing conversation IDs.
+                val entry = LiteWeights.entries.find { it.id == model.modelId }
+                if (entry == null) model else model.copy(abilities = entry.abilities)
+            })
         },
         assistants = settings.assistants.distinctBy { it.id }.map { assistant ->
             assistant.copy(

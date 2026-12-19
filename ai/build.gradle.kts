@@ -20,9 +20,7 @@ android {
 }
 
 dependencies {
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0") {
-        exclude(group = "com.google.ai.edge.litert", module = "litert-gpu")
-    }
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation(kotlin("reflect"))
     implementation(project(":common"))
 

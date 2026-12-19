@@ -307,6 +307,9 @@ fun ChatInput(
                                 // Reasoning
                                 if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true) {
                                     ReasoningButton(
+                                        binary = settings.providers.any { provider ->
+                                            provider.id == me.rerere.ai.provider.liteId && provider.models.any { it.id == chatModel.id }
+                                        },
                                         reasoningLevel = assistant.reasoningLevel,
                                         onUpdateReasoningLevel = {
                                             onUpdateAssistant(assistant.copy(reasoningLevel = it))
