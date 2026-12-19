@@ -39,9 +39,18 @@ class LiteOutputTest {
 
     @Test fun onlyStandaloneAuthorizedCalls() {
         assertEquals("workspace_shell", decode("draft</think>$call").filterIsInstance<StreamChunk.ToolCallStart>().single().toolName)
-        for (value in listOf("example $call", call + call, call.replace("command","other"), call.replace("workspace_shell","unknown"))) {
-            assertFalse(decode(value, false).any { it is StreamChunk.ToolCallStart })
+        for (value in listOf(call + call, call.replace("command","other"), call.replace("workspace_shell","unknown"))) {
+            assertThrows(MissingLiteAnswer::class.java) { decode(value, false) }
         }
+    }
+
+    @Test fun endMarkerStopsFakeTurns() {
+        val events = decode("Hola<|endoftext|>Human: $call", false)
+        assertEquals("Hola", events.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text })
+        assertFalse(events.any { it is StreamChunk.ToolCallStart })
+        assertFalse(decode("example $call", false).any { it is StreamChunk.ToolCallStart })
+        assertThrows(MissingLiteAnswer::class.java) { decode("draft<|endoftext|>Human: $call") }
+        assertThrows(MissingLiteAnswer::class.java) { decode("", native = true) }
     }
 
     @Test(expected = IllegalStateException::class)

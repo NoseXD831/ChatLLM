@@ -5,6 +5,8 @@ import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.StreamChunk
 
+internal class MissingLiteAnswer : IllegalStateException("No final answer")
+
 // R1's template can supply the opening tag before the first generated token.
 internal class LiteOutput(
     private val id: String,
@@ -18,7 +20,30 @@ internal class LiteOutput(
     private var pending = ""
     private val candidate = StringBuilder()
 
+    private var tail = ""
+    private var tailChannel = false
+    var stopped = false
+        private set
+
     suspend fun accept(delta: String, channel: Boolean) {
+        if (stopped) return
+        if (tail.isNotEmpty() && tailChannel != channel) {
+            consume(tail, tailChannel)
+            tail = ""
+        }
+        tailChannel = channel
+        val value = tail + delta
+        val boundary = value.indexOf(END)
+        val keep = if (boundary >= 0) 0 else (1 until END.length).lastOrNull {
+            value.endsWith(END.take(it))
+        } ?: 0
+        tail = value.takeLast(keep)
+        stopped = boundary >= 0
+        val clean = if (stopped) value.take(boundary) else value.dropLast(keep)
+        if (clean.isNotEmpty()) consume(clean, channel)
+    }
+
+    private suspend fun consume(delta: String, channel: Boolean) {
         if (channel) {
             if (implicit) inside = false
             implicit = false
@@ -49,7 +74,7 @@ internal class LiteOutput(
                 if (candidate.isEmpty() && part.isBlank()) return
                 candidate.append(part)
                 val start = candidate.toString().trimStart()
-                if (tools.isEmpty() || !(OPEN.startsWith(start) || start.startsWith(OPEN))) flushText()
+                if (!(OPEN.startsWith(start) || start.startsWith(OPEN))) flushText()
             }
         }
     }
@@ -74,6 +99,7 @@ internal class LiteOutput(
     }
 
     suspend fun finish(): Boolean {
+        if (tail.isNotEmpty()) consume(tail, tailChannel)
         if (!inside) candidate.append(pending)
         endThought()
         val call = parse(candidate.toString().trim())
@@ -83,9 +109,10 @@ internal class LiteOutput(
             emit(StreamChunk.ToolCallEnd(id))
             return true
         }
+        if (candidate.toString().trimStart().startsWith(OPEN)) throw MissingLiteAnswer()
         if (candidate.isNotBlank()) flushText()
         if (text) emit(StreamChunk.TextEnd(id))
-        check(text) { "No final answer. Check the output token limit." }
+        if (!text) throw MissingLiteAnswer()
         return false
     }
 
@@ -105,6 +132,7 @@ internal class LiteOutput(
     }
 
     private companion object {
+        const val END = "<|endoftext|>"
         const val OPEN = "<tool_call>"
         const val CLOSE = "</tool_call>"
     }

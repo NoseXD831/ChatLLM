@@ -22,13 +22,16 @@ internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), a
     }
     return buildString {
         appendLine(guide)
-        appendLine("Only when needed, request one operation for user approval. Output ONLY this format:")
-        appendLine("""<tool_call>{"name":"TOOL","arguments":{"PARAM":"VALUE"}}</tool_call>""")
-        appendLine("Available tools with required string arguments (absolute paths):")
+        appendLine(if (spanish)
+            "Si solo preguntan si puedes hacer algo, responde y aclara el alcance. Para ejecutar una acción, solicita aprobación con una única llamada. Usa el nombre exacto y los argumentos indicados."
+            else "Answer capability questions directly. For actions request approval with one call using the exact name and required arguments.")
+        appendLine(if (spanish)
+            "Devuelve solo JSON entre <tool_call> y </tool_call>. name es el nombre y arguments un objeto con valores de texto."
+            else "Return only JSON inside <tool_call> and </tool_call>. Use name for the tool name and arguments for an object of string values.")
         tools.forEach { tool ->
             val schema = tool.parameters() as? InputSchema.Obj
             appendLine("${tool.name}(${schema?.required.orEmpty().joinToString()})")
         }
-        appendLine("Otherwise answer normally. Never claim to have run a tool without a result.")
+        appendLine(if (spanish) "Nunca afirmes haber ejecutado algo sin recibir el resultado." else "Never claim to have run a tool without a result.")
     }
 }
