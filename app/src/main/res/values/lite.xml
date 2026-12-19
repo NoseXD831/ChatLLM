@@ -1,0 +1,20 @@
+<resources>
+    <string name="lite_info">CPU · 328 MiB · 4096 tokens. RAM requirement unverified. Select in chat after installation.</string>
+    <string name="lite_loading">Loading…</string>
+    <string name="lite_running">Generating…</string>
+    <string name="lite_loaded">Loaded</string>
+    <string name="lite_available">Available from litert-community</string>
+    <string name="lite_imported">Imported</string>
+    <string name="lite_downloaded">Downloaded</string>
+    <string name="lite_download">Download from Hugging Face</string>
+    <string name="lite_import">Import matching .litertlm</string>
+    <string name="lite_unload">Release memory</string>
+    <string name="lite_load">Load into memory</string>
+    <string name="lite_remove">Delete local copy</string>
+    <string name="lite_incompatible">Incompatible or damaged file. Only Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm from this revision is accepted. GGUF needs conversion.</string>
+    <string name="lite_failed">Operation failed. Check storage, network and available RAM.</string>
+    <string name="lite_warm">Warm engine</string>
+    <string name="lite_first">First initialization</string>
+    <string name="lite_cold">Cold load</string>
+    <string name="lite_stats">Last load %1$d ms · TTFT %2$s ms · Total %3$s ms · %4$s tok/s\nProcess PSS in KiB before / loaded / response\n%5$s / %6$s / %7$s</string>
+</resources>

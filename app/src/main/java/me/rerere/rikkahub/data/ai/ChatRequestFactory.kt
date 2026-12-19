@@ -106,13 +106,10 @@ class ChatRequestFactory(
     suspend fun createContext(settings: Settings, conversation: Conversation): ChatTurnContext {
         // 模型、思考级别、搜索、工具等以会话上固定的配置为准
         val assistant = settings.getAssistantOf(conversation)
-        val selected = settings.getChatModelOf(conversation)
+        val model = settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
-        val model = offlineChoice(context, settings.providers, selected)
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
-        val local = provider.id == me.rerere.ai.provider.deviceId
-        val enabled = local && context.devicePrefs().getBoolean("localTools",false) &&
-            me.rerere.ai.provider.deviceCatalog.any { it.name == model.modelId && it.family == "Qwen" }
+        val local = provider.id == me.rerere.ai.provider.liteId
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -122,20 +119,13 @@ class ChatRequestFactory(
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = if (local && !enabled) emptyList() else chatToolFactory.createTools(
+            tools = if (local) emptyList() else chatToolFactory.createTools(
                 settings = settings,
                 assistant = assistant,
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
-            ).let { tools ->
-                if (!local) tools else tools.map { tool ->
-                    tool.copy(execute={ args ->
-                        check(context.devicePrefs().getBoolean("localTools",false)) { "Local tools disabled" }
-                        tool.execute(args)
-                    })
-                }
-            },
+            ),
         )
     }
 
@@ -259,7 +249,7 @@ class ChatRequestFactory(
                 // 记忆
                 if (assistant.enableMemory) {
                     appendLine()
-                    if (turn.providerSetting.id == me.rerere.ai.provider.deviceId) {
+                    if (turn.providerSetting.id == me.rerere.ai.provider.liteId) {
                         // Keep pinned preferences, without the cloud memory management manual.
                         val pinned=turn.memories.filter {
                             it.path == me.rerere.rikkahub.data.model.MemoryFile.PROFILE_PATH ||
@@ -271,7 +261,7 @@ class ChatRequestFactory(
                         }
                     } else append(buildMemoryPrompt(turn.memories))
                 }
-                if (turn.providerSetting.id == me.rerere.ai.provider.deviceId) {
+                if (turn.providerSetting.id == me.rerere.ai.provider.liteId) {
                     appendLine()
                     appendLine("Answer directly and concisely. Do not repeat paragraphs. State uncertainty when unsure.")
                     val question=messages.lastOrNull()?.parts?.filterIsInstance<me.rerere.ai.ui.UIMessagePart.Text>()?.lastOrNull()?.text.orEmpty()

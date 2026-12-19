@@ -122,9 +122,7 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
 
     val filteredProviders = remember(settings.providers, searchQuery, local) {
         settings.providers.filter { provider ->
-            val ollama = (provider as? ProviderSetting.OpenAI)?.baseUrl ==
-                me.rerere.rikkahub.data.ai.OLLAMA_HOST_LOCAL + "/v1"
-            provider.id != me.rerere.ai.provider.deviceId && local == ollama &&
+            provider.id != me.rerere.ai.provider.liteId &&
                 provider.name.contains(searchQuery,ignoreCase=true)
         }
     }
@@ -225,12 +223,10 @@ fun SettingProviderPage(vm: SettingVM = koinViewModel()) {
             )
 
 
-            DeviceControl(vm,local,searchQuery,innerPadding.calculateBottomPadding()) {
-                OllamaControl(vm)
-                filteredProviders.forEach { provider ->
-                    ProviderItem(modifier=Modifier.fillMaxWidth(),provider=provider,
-                        onClick={ navController.navigate(Screen.SettingProviderDetail(providerId=provider.id.toString())) },
-                        onDelete={ deleteTarget=provider })
+            if (local && "LiteRT-LM Qwen3-0.6B INT4".contains(searchQuery, ignoreCase = true)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp).padding(bottom = innerPadding.calculateBottomPadding() + 20.dp)) {
+                    LiteControl(vm)
                 }
             }
             if (!local) LazyColumn(

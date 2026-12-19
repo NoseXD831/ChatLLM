@@ -6,7 +6,7 @@ internal fun Settings.normalized(): Settings =
 
 // 补齐缺失的内置提供商/助手/TTS，内置提供商和推荐提供商的描述信息始终以代码里的为准
 internal fun Settings.withBuiltInDefaults(): Settings {
-    var providers = this.providers.ifEmpty { DEFAULT_PROVIDERS }.toMutableList()
+    var providers = this.providers.filterNot { it.id in retiredLocalProviders }.toMutableList()
     DEFAULT_PROVIDERS.forEach { defaultProvider ->
         if (providers.none { it.id == defaultProvider.id }) {
             providers.add(defaultProvider.copyProvider())
@@ -105,3 +105,9 @@ private fun Settings.withValuesInRange(): Settings = copy(
 
 /** 自动压缩触发比例的可选范围，设置页的滑块也用它 */
 val AUTO_COMPRESS_THRESHOLD_RANGE = 0.5f..0.95f
+
+// Reserved IDs only. A user-defined endpoint can have the same name or URL.
+private val retiredLocalProviders = setOf(
+    kotlin.uuid.Uuid.parse("cc16dd8a-5147-44ca-9894-a5f0288bdccb"),
+    kotlin.uuid.Uuid.parse("c49379e0-591c-4404-82f9-42082041bcb6"),
+)

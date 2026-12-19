@@ -1,14 +1,34 @@
 # ChatLLM
 
-## Modelos locales para Android ARM64
+Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-[Descargar ChatLLM VL Fix ARM64 (prueba)](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-VL-fix-arm64.apk) · [Descargar APK anterior de prueba](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Hexagon-arm64.apk) · [Guía de uso](docs/LOCAL.md) · [Ollama opcional](docs/OLLAMA.md)
+**[Descargar APK de prueba para Android ARM64 · 68 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-only-arm64.apk)**
 
-Esta versión conserva la pregunta original al revisar respuestas de Qwen3-VL y detalla los resultados de las pruebas FP16 y Q8_0 de Hexagon.
+El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga por separado.
 
-Esta versión incluye soporte experimental para Qualcomm Hexagon con Qwen3 de texto 0.6B y 1.7B Q8_0. En **Configuración → Proveedores → Local**, pulsa **Probar y activar Hexagon**. La compatibilidad y la velocidad dependen del dispositivo y del controlador. Un controlador incompatible puede cerrar la aplicación. La activación dura hasta que termina el proceso.
+## Cambios en la inferencia local
 
-En **Configuración → Proveedores → Local** puedes descargar Qwen3, DeepSeek, SmolLM2, SmolVLM2 y Qwen3-VL para chatear sin Termux. La inferencia se probó en Linux. La instalación y el funcionamiento en Android ARM64 quedan pendientes de verificación.
+**Google LiteRT-LM 0.21.0 sustituye a Ollama y llama.cpp** como único motor local. Se retiraron sus gestores, bibliotecas nativas y controles de aceleración. La búsqueda web externa de Ollama sigue disponible como servicio independiente.
+
+- El catálogo admite **Qwen3-0.6B INT4** para texto en CPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes, herramientas ni aceleración por NPU.
+- El importador comprueba el tamaño y el SHA-256 del archivo. Los modelos GGUF anteriores permanecen en el dispositivo y requieren conversión para usarse con LiteRT-LM. El catálogo solo acepta la revisión indicada en la [guía técnica](LITERT-LM.md).
+- El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras dos minutos de inactividad. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
+
+> **Si actualizas desde una versión anterior**, revisa el modelo seleccionado antes de enviar mensajes en chats antiguos. Si el modelo anterior ya no existe, el asistente puede usar su modelo predeterminado, incluido un proveedor en la nube.
+
+## Cómo probar el modelo local
+
+1. Abre **Configuración → Proveedores → Local**.
+2. Descarga Qwen3-0.6B INT4 desde Hugging Face o importa el archivo compatible de 328 MiB.
+3. Pulsa **Cargar en memoria** y selecciona **Qwen3-0.6B · INT4 · LiteRT-LM** en el chat.
+
+## Estado de las pruebas
+
+Se compilaron y verificaron los APK ARM64, x86_64 y universal. Pasaron cuatro pruebas unitarias de integridad, migración y selección de proveedores. Quedan pendientes la instalación de esta compilación en Android, la inferencia real, la cancelación y las mediciones de rendimiento en el teléfono.
+
+**SHA-256 del APK ARM64** `e519f2d02daa319d1b943b618bb3005898d305f17444e955379840705a435a8d`
+
+## Proyecto y licencia
 
 Derivación local de [RikkaHub](https://github.com/rikkahub/rikkahub) 3.4.0 bajo [AGPL-3.0](LICENSE). Conserva su cliente Android e incorpora una integración opcional en Configuración → Integraciones → Hermes Gateway.
 

@@ -167,17 +167,6 @@ fun ChatInput(
         type = ModelType.CHAT,
     )
 
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    LaunchedEffect(chatModel?.id) {
-        val chosen = chatModel ?: return@LaunchedEffect
-        if (settings.providers.any { p -> p.enabled && p.id == me.rerere.ai.provider.deviceId &&
-                p.models.any { it.id == chosen.id } }) {
-            kotlinx.coroutines.delay(500)
-            me.rerere.ai.provider.prepareLocalText(appContext,me.rerere.ai.provider.automaticText(appContext,
-                settings.providers.firstOrNull { it.id == me.rerere.ai.provider.deviceId }?.models.orEmpty(),chosen))
-        }
-    }
-
     fun sendMessage() {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
@@ -316,10 +305,7 @@ fun ChatInput(
                                 )
 
                                 // Reasoning
-                                if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true ||
-                                    (chatModel != null && settings.providers.any { p ->
-                                        p.id == me.rerere.ai.provider.deviceId && p.models.any { it.id == chatModel.id }
-                                    } && me.rerere.ai.provider.deviceCatalog.any { it.name==chatModel.modelId })) {
+                                if (chatModel?.abilities?.contains(ModelAbility.REASONING) == true) {
                                     ReasoningButton(
                                         reasoningLevel = assistant.reasoningLevel,
                                         onUpdateReasoningLevel = {

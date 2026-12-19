@@ -25,7 +25,7 @@ class ProviderManager(
 
         // 注册默认Provider
         registerProvider("openai", OpenAIProvider(client, context))
-        registerProvider("device", DeviceProvider(context.noBackupFilesDir, context.applicationContext))
+        registerProvider("litert", LiteProvider(context.applicationContext))
         registerProvider("google", GoogleProvider(client, context))
         registerProvider("claude", ClaudeProvider(client, context))
         registerProvider("chatgpt", ChatGPTProvider(client, accountCredentials))
@@ -61,7 +61,10 @@ class ProviderManager(
     fun <T : ProviderSetting> getProviderByType(setting: T): Provider<T> {
         @Suppress("UNCHECKED_CAST")
         return when (setting) {
-            is ProviderSetting.OpenAI -> getProvider(if (setting.id == deviceId) "device" else "openai")
+            is ProviderSetting.OpenAI -> getProvider(when (setting.id) {
+                liteId -> "litert"
+                else -> "openai"
+            })
             is ProviderSetting.Google -> getProvider("google")
             is ProviderSetting.Claude -> getProvider("claude")
             is ProviderSetting.ChatGPT -> getProvider("chatgpt")
