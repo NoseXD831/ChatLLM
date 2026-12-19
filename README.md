@@ -2,9 +2,9 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRT-Import-arm64.apk)**
+**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Gallery-arm64.apk)**
 
-El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga por separado.
+El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
 ## Cambios en la inferencia local
 
@@ -12,7 +12,8 @@ El APK de depuración requiere Android 8.0 o posterior. El modelo se descarga po
 
 - El catálogo incluye [nueve variantes de texto](LITERT-LM.md) para CPU o GPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes, herramientas ni aceleración por NPU.
 - Cada modelo pendiente muestra un botón de descarga incluso con la ficha cerrada. Toca la flecha para abrir o cerrar los detalles. Abrir otra ficha cierra la anterior y conserva la descarga en curso.
-- Las descargas del catálogo se verifican por tamaño y SHA-256. Para Gemma 3, el botón abre Hugging Face para aceptar las condiciones y descargar el archivo.
+- Toca el icono de descarga de cualquiera de los ocho modelos públicos para iniciar la descarga dentro de la app. Mantén abierta la pestaña Local. Puedes cancelar desde la tarjeta. ChatLLM comprueba el tamaño y SHA-256 antes de registrar el modelo.
+- Cada tarjeta usa el icono de su familia o un avatar con iniciales. Gemma 3 requiere acceso previo en Hugging Face y un token de lectura para esa descarga. También puedes importar un archivo compatible.
 - El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras dos minutos de inactividad. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
 
 > **Si actualizas desde una versión anterior**, revisa el modelo seleccionado antes de enviar mensajes en chats antiguos. Si el modelo anterior ya no existe, el asistente puede usar su modelo predeterminado, incluido un proveedor en la nube.
@@ -26,7 +27,7 @@ Los modelos propios aparecen al principio de la lista. Los archivos idénticos s
 ## Cómo probar el modelo local
 
 1. Abre **Configuración → Proveedores → Local**.
-2. Elige CPU o GPU. Descarga Qwen3-0.6B INT4 desde Hugging Face o importa el archivo compatible de 328 MiB.
+2. Elige CPU o GPU. Toca el botón de descarga de Qwen3-0.6B INT4 o importa el archivo compatible de 328 MiB.
 3. Pulsa **Cargar en memoria** y selecciona **Qwen3-0.6B · INT4 · LiteRT-LM** en el chat.
 4. Usa la bombilla para activar o desactivar el razonamiento en Qwen3 de 0,6B o 1,7B y MiniCPM5.
 
@@ -36,7 +37,7 @@ La CPU está seleccionada de forma predeterminada. Si el controlador de tu telé
 
 Pasaron ocho pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
 
-**SHA-256 del APK ARM64** `9b1690347eae85fba73953d2a1e745e57e9fd2a7c0056cf3ab97a9c981ecb6c6`
+**SHA-256 del APK ARM64** `b80e948ca5ac3211b2dbcb9688c6cf8bb1e5aa632fed64217ebc44e06799fdcf`
 
 ## Proyecto y licencia
 

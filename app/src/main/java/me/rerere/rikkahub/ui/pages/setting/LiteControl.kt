@@ -1,5 +1,12 @@
 package me.rerere.rikkahub.ui.pages.setting
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
+import me.rerere.rikkahub.ui.components.ui.Tag
+import me.rerere.rikkahub.ui.components.ui.TagType
+import me.rerere.rikkahub.ui.theme.CustomColors
 import android.provider.OpenableColumns
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowDown01
@@ -21,6 +28,8 @@ import me.rerere.rikkahub.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
+private class AccessDenied : Exception()
+
 private val liteClient by lazy { OkHttpClient.Builder().followSslRedirects(false).build() }
 
 @Composable
@@ -33,9 +42,10 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     var catalog by remember { mutableStateOf(emptyList<LiteWeights>()) }
     var gpu by remember { mutableStateOf(LiteRuntime.gpuEnabled(context)) }
     var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var call by remember { mutableStateOf<okhttp3.Call?>(null) }
+    DisposableEffect(Unit) { onDispose { call?.cancel() } }
     var deleting by remember { mutableStateOf<LiteWeights?>(null) }
-    var confirm by remember { mutableStateOf<LiteWeights?>(null) }
+    var restricted by remember { mutableStateOf<LiteWeights?>(null) }
     var copied by remember { mutableLongStateOf(0L) }
     var importing by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf<LiteWeights?>(null) }
@@ -73,13 +83,17 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 action()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: AccessDenied) {
+                failure = R.string.lite_denied
             } catch (_: IllegalArgumentException) {
                 failure = R.string.lite_incompatible
             } catch (_: Exception) {
+                ensureActive()
                 failure = R.string.lite_failed
             } catch (_: LinkageError) {
                 failure = R.string.lite_failed
             } finally {
+                call = null
                 job = null
                 downloading = null
                 importing = false
@@ -87,11 +101,32 @@ internal fun LiteControl(vm: SettingVM, query: String) {
         }
         job?.start()
     }
-    fun download(item: LiteWeights) {
-        selected = item.sha
-        if (item.gated) {
-            uriHandler.openUri("${item.page}/blob/${item.revision}/${item.filename}")
-        } else confirm = item
+    fun download(item: LiteWeights, token: String? = null) {
+        if (busy) return
+        if (item.gated && token == null) {
+            restricted = item
+            return
+        }
+        work {
+            downloading = item
+            progress = 0
+            val request = Request.Builder().url(item.url).build()
+            check(request.url.isHttps && request.url.host == "huggingface.co")
+            // OkHttp removes Authorization on redirects to other hosts.
+            val transfer = liteClient.newCall(if (item.gated) {
+                request.newBuilder().header("Authorization", "Bearer $token").build()
+            } else request)
+            call = transfer
+            withContext(Dispatchers.IO) {
+                transfer.execute().use { response ->
+                    if (item.gated && response.code in listOf(401, 403)) throw AccessDenied()
+                    check(response.isSuccessful)
+                    item.install(dir, response.body.byteStream()) { ensureActive(); progress = it }
+                }
+                prefs.edit().putBoolean(importKey(item), false).apply()
+            }
+            syncModels()
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -114,27 +149,33 @@ internal fun LiteControl(vm: SettingVM, query: String) {
         }
     }
 
-    confirm?.let { item ->
+    restricted?.let { item ->
+        var token by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest={ confirm=null },
-            title={ Text(item.label) },
-            text={ Text("Hugging Face · litert-community · ${item.bytes / 1048576} MiB") },
-            confirmButton={ TextButton(enabled=!busy, onClick={
-                confirm=null
-                work {
-                    downloading = item
-                    progress = 0
-                    withContext(Dispatchers.IO) {
-                        liteClient.newCall(Request.Builder().url(item.url).build()).execute().use { response ->
-                            check(response.isSuccessful)
-                            item.install(dir, response.body.byteStream()) { ensureActive(); progress = it }
-                        }
-                        prefs.edit().putBoolean(importKey(item), false).apply()
-                    }
-                    syncModels()
+            onDismissRequest = { restricted = null },
+            title = { Text(item.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.lite_license))
+                    OutlinedTextField(
+                        value = token, onValueChange = { token = it.trim() },
+                        label = { Text(stringResource(R.string.lite_token)) },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+                    )
                 }
-            }) { Text(stringResource(R.string.lite_download)) } },
-            dismissButton={ TextButton(onClick={ confirm=null }) { Text(stringResource(android.R.string.cancel)) } }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && token.startsWith("hf_") && token.length > 3, onClick = {
+                    download(item, token)
+                    token = ""
+                    restricted = null
+                }) { Text(stringResource(R.string.lite_download)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { restricted = null }) { Text(stringResource(android.R.string.cancel)) }
+            }
         )
     }
     Text("LiteRT-LM", style=MaterialTheme.typography.titleLarge)
@@ -171,17 +212,30 @@ internal fun LiteControl(vm: SettingVM, query: String) {
         val active = status.weight == weight
         val ready = active && status.ready
         val expanded = selected == weight.sha
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick={ selected=if (expanded) null else weight.sha }, modifier=Modifier.weight(1f)) {
-                    Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
-                        Text(weight.label, style=MaterialTheme.typography.titleMedium)
-                        Text("${weight.bytes / 1048576} MiB · " + stringResource(when (weight.thinking) {
-                            LiteThinking.ALWAYS -> R.string.lite_always
-                            LiteThinking.OPTIONAL -> R.string.lite_optional
-                            LiteThinking.NONE -> R.string.lite_text
-                        }), style=MaterialTheme.typography.bodySmall)
-                        if (!expanded && installed) Text(stringResource(R.string.lite_installed))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = CustomColors.listItemColors.containerColor)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).clickable { selected = if (expanded) null else weight.sha }
+                        .padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AutoAIIcon(name = weight.label, modifier = Modifier.size(40.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(weight.label, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Tag(type = TagType.INFO) { Text("${weight.bytes / 1048576} MiB") }
+                            if (installed) Tag(type = TagType.SUCCESS) {
+                                Text(stringResource(if (ready) R.string.lite_loaded else R.string.lite_installed))
+                            } else if (weight.gated) Tag(type = TagType.WARNING) {
+                                Text(stringResource(R.string.lite_restricted))
+                            }
+                        }
                     }
                     Icon(if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
                         contentDescription=stringResource(if (expanded) R.string.lite_collapse else R.string.lite_expand))
@@ -192,9 +246,14 @@ internal fun LiteControl(vm: SettingVM, query: String) {
             }
             if (downloading == weight) {
                 LinearProgressIndicator(progress={ progress/100f }, modifier=Modifier.fillMaxWidth())
-                TextButton(onClick={ job?.cancel() }) { Text("$progress% · " + stringResource(android.R.string.cancel)) }
+                TextButton(onClick={ job?.cancel(); call?.cancel() }) { Text("$progress% · " + stringResource(android.R.string.cancel)) }
             }
             if (expanded) Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(when (weight.thinking) {
+                    LiteThinking.ALWAYS -> R.string.lite_always
+                    LiteThinking.OPTIONAL -> R.string.lite_optional
+                    LiteThinking.NONE -> R.string.lite_text
+                }))
                 Text(stringResource(R.string.lite_info), style=MaterialTheme.typography.bodySmall)
                 if (weight.heavy) Text(stringResource(R.string.lite_heavy), color=MaterialTheme.colorScheme.error)
                 Text(stringResource(when {
@@ -210,7 +269,6 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 } else if (!installed) {
                     if (weight.gated) Text(stringResource(R.string.lite_license))
                     Button(onClick={ download(weight) }) { Text(stringResource(R.string.lite_download)) }
-                    TextButton(onClick={ picker.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.lite_import)) }
                 } else {
                     Button(onClick={ work {
                         if (ready) LiteRuntime.unload(context, weight) else LiteRuntime.load(context, weight)

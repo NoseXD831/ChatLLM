@@ -6,7 +6,6 @@
     <string name="lite_available">Disponible en litert-community</string>
     <string name="lite_imported">Importado</string>
     <string name="lite_downloaded">Descargado</string>
-    <string name="lite_download">Descargar de Hugging Face</string>
     <string name="lite_import">Importar modelo .litertlm</string>
     <string name="lite_unload">Liberar memoria</string>
     <string name="lite_load">Cargar en memoria</string>
@@ -24,9 +23,13 @@
     <string name="lite_no_match">Sin modelos locales para esta búsqueda</string>
     <string name="lite_installed">Instalado</string>
     <string name="lite_heavy">Experimental. El consumo de memoria puede cerrar la app en teléfonos con 8 GB de RAM.</string>
-    <string name="lite_license">Acepta las condiciones en Hugging Face, descarga el archivo e impórtalo aquí.</string>
     <string name="lite_trusted">Usa solo fuentes de confianza. ChatLLM prueba el modelo en el teléfono antes de añadirlo. La prueba libera el modelo activo.</string>
     <string name="lite_validating">Probando la generación de texto…</string>
     <string name="lite_expand">Ver detalles del modelo</string>
     <string name="lite_collapse">Cerrar detalles del modelo</string>
+    <string name="lite_download">Descargar</string>
+    <string name="lite_restricted">Requiere acceso</string>
+    <string name="lite_token">Token de lectura de Hugging Face</string>
+    <string name="lite_license">Gemma 3 requiere acceso previo en Hugging Face. Usa un token de lectura limitado a este modelo. ChatLLM solo lo usa para esta descarga.</string>
+    <string name="lite_denied">Acceso denegado. Revisa el token y el acceso a Gemma 3.</string>
 </resources>

@@ -29,7 +29,7 @@ Cada enlace apunta a la revisión fijada en LiteWeights. El tamaño corresponde 
 | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/blob/c6a1202a829ddd234650c1adaebfa7215c935c8b/gemma-4-E2B-it.litertlm) | 2366 MiB | Sin interruptor |
 
 - La bombilla alterna entre apagado y automático en los modelos con razonamiento opcional. Los modelos de razonamiento fijo pueden consumir todo el límite de salida antes de dar una respuesta. Cuando LiteRT-LM entrega un canal `thought`, ChatLLM lo separa del texto final.
-- Gemma 3 requiere aceptar las condiciones en Hugging Face e importar el archivo. Los demás modelos se descargan bajo petición. Ningún modelo viene dentro del APK.
+- Gemma 3 exige acceso previo en Hugging Face. La app solicita un token de lectura para la descarga, sin guardarlo en las preferencias. También admite la importación manual. Los otros ocho modelos se descargan con un toque sin abrir el navegador. Ningún modelo viene dentro del APK.
 - CPU es la opción inicial. GPU requiere un controlador compatible. Si falla, cambia manualmente a CPU. La selección indica el backend solicitado, sin garantizar que todas las operaciones usen la GPU.
 - Qwen3-4B Thinking y Gemma 4 E2B son experimentales. Para estas dos variantes la app solicita más memoria libre que el tamaño del archivo más 1 GiB como precaución. Esta comprobación no garantiza que quepan en RAM.
 - La compatibilidad real, la generación y los tiempos de cada variante siguen pendientes de validación en el teléfono. Consulta la [API de LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM/blob/v0.21.0/docs/api/kotlin/getting_started.md).
