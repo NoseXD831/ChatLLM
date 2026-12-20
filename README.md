@@ -2,7 +2,7 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteRetry-arm64.apk)**
+**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-LiteLevels-arm64.apk)**
 
 El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
@@ -13,6 +13,7 @@ El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro d
 - El catálogo incluye [nueve variantes de texto](LITERT-LM.md) para CPU o GPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes ni aceleración por NPU.
 - DeepSeek R1 separa el razonamiento de la respuesta en mensajes nuevos aunque solo emita `</think>`. Usa la flecha del bloque de razonamiento para abrirlo o cerrarlo.
 - Si LiteRT termina sin respuesta o propone una llamada inválida, ChatLLM reintenta una vez con la última consulta y el resultado disponible, sin historial ni herramientas. Desactiva el razonamiento opcional durante ese intento. El razonamiento fijo de DeepSeek se conserva. La marca de fin de texto detiene la generación de turnos ficticios.
+- Los modelos locales pueden solicitar herramientas con un objeto JSON completo en la respuesta final, con o sin etiquetas de llamada. Una petición válida de `workspace_shell` usa la tarjeta de terminal habitual. El contenido de «Pensando» nunca ejecuta comandos.
 - Herramientas locales experimentales con aprobación por operación. Vincula al agente un Workspace con terminal disponible y permisos de lectura, escritura y shell. Prueba con «Ejecuta pwd en la terminal». Solo se ejecuta una solicitud válida tras aprobarla. También se admiten operaciones de archivo y búsqueda web si están habilitadas. La búsqueda requiere conexión y envía la consulta al proveedor elegido.
 - Cada modelo pendiente muestra un botón de descarga incluso con la ficha cerrada. Toca la flecha para abrir o cerrar los detalles. Abrir otra ficha cierra la anterior y conserva la descarga en curso.
 - Toca el icono de descarga de cualquiera de los ocho modelos públicos para iniciar la descarga dentro de la app. Mantén abierta la pestaña Local. Puedes cancelar desde la tarjeta. ChatLLM comprueba el tamaño y SHA-256 antes de registrar el modelo.
@@ -32,7 +33,7 @@ Los modelos propios aparecen al principio de la lista. Los archivos idénticos s
 1. Abre **Configuración → Proveedores → Local**.
 2. Elige CPU o GPU. Toca el botón de descarga de Qwen3-0.6B INT4 o importa el archivo compatible de 328 MiB.
 3. Pulsa **Cargar en memoria** y selecciona **Qwen3-0.6B · INT4 · LiteRT-LM** en el chat.
-4. Usa la bombilla para activar o desactivar el razonamiento en Qwen3 de 0,6B o 1,7B y MiniCPM5.
+4. Usa la bombilla para elegir el nivel de razonamiento en Qwen3 de 0,6B o 1,7B y MiniCPM5.
 
 La CPU está seleccionada de forma predeterminada. Si el controlador de tu teléfono falla al cargar el modelo en GPU, vuelve a CPU. Qwen3-4B Thinking y Gemma 4 E2B pueden agotar la memoria de dispositivos con 8 GB de RAM.
 
@@ -40,7 +41,7 @@ La CPU está seleccionada de forma predeterminada. Si el controlador de tu telé
 
 Pasaron ocho pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
 
-**SHA-256 del APK ARM64** `0e021e404aec9a71317c073cd29494d8adaadbaf049e923ff12b7d071eab867e`
+**SHA-256 del APK ARM64** `cf8ab511e0f9e985c2b9911beaff7ba8406f6f87cfeb05873cbe87fd72080c4f`
 
 ## Proyecto y licencia
 

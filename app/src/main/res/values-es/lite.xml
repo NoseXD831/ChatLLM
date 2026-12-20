@@ -16,7 +16,7 @@
     <string name="lite_first">Primera inicialización</string>
     <string name="lite_cold">Carga en frío</string>
     <string name="lite_stats">Última carga %1$d ms · TTFT %2$s ms · Total %3$s ms · %4$s tok/s\nPSS del proceso en KiB antes / cargado / respuesta\n%5$s / %6$s / %7$s</string>
-    <string name="lite_backend">CPU es la opción inicial. GPU requiere un controlador compatible. Si falla, vuelve a CPU. Usa la bombilla en el chat para activar o desactivar el razonamiento opcional.</string>
+    <string name="lite_backend">CPU es la opción inicial. GPU requiere un controlador compatible. Si falla, vuelve a CPU. Usa la bombilla en el chat para elegir el nivel de razonamiento en modelos compatibles.</string>
     <string name="lite_always">Razonamiento fijo</string>
     <string name="lite_optional">Razonamiento opcional</string>
     <string name="lite_text">Texto</string>

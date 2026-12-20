@@ -193,11 +193,15 @@ object LiteRuntime {
         run(context, weight) { loaded, warm ->
             state.value = state.value.copy(running=true, ttftMs=null, totalMs=null, speed=null,
                 failure=null, warm=warm, endKiB=null)
+            val outputLimit = (params.maxTokens ?: if (thinking) 2048 else 512).coerceIn(1, 2048)
             val config = ConversationConfig(
                 systemInstruction=system.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
-                thinkingConfig = if (optional) ThinkingConfig(enableThinking = thinking) else null,
+                thinkingConfig = if (optional) ThinkingConfig(
+                    enableThinking = thinking,
+                    thinkingTokenBudget = if (thinking) params.reasoningLevel.liteBudget(outputLimit) else -1
+                ) else null,
                 extraContext = if (optional) mapOf("enable_thinking" to thinking) else emptyMap(),
-                initialMessages=history, maxOutputToken=(params.maxTokens ?: if (thinking) 2048 else 512).coerceIn(1, 2048)
+                initialMessages=history, maxOutputToken=outputLimit
             )
             loaded.createConversation(config).use { session ->
                 try {

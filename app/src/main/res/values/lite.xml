@@ -16,7 +16,7 @@
     <string name="lite_first">First initialization</string>
     <string name="lite_cold">Cold load</string>
     <string name="lite_stats">Last load %1$d ms · TTFT %2$s ms · Total %3$s ms · %4$s tok/s\nProcess PSS in KiB before / loaded / response\n%5$s / %6$s / %7$s</string>
-    <string name="lite_backend">CPU is the default. GPU requires a compatible driver. If loading fails, switch back to CPU. Use the light bulb in chat for optional thinking.</string>
+    <string name="lite_backend">CPU is the default. GPU requires a compatible driver. If loading fails, switch back to CPU. Use the light bulb in chat to choose a reasoning level on supported models.</string>
     <string name="lite_always">Always thinks</string>
     <string name="lite_optional">Optional thinking</string>
     <string name="lite_text">Text</string>

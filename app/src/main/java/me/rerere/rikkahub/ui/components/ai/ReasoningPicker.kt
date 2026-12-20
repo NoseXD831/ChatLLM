@@ -56,7 +56,6 @@ private val levelShapes = levels.map { it.shape() }
 fun ReasoningButton(
     modifier: Modifier = Modifier,
     onlyIcon: Boolean = false,
-    binary: Boolean = false,
     reasoningLevel: ReasoningLevel,
     onUpdateReasoningLevel: (ReasoningLevel) -> Unit,
 ) {
@@ -72,11 +71,7 @@ fun ReasoningButton(
 
     ToggleSurface(
         checked = reasoningLevel.isEnabled,
-        onClick = {
-            if (binary) {
-                onUpdateReasoningLevel(if (reasoningLevel.isEnabled) ReasoningLevel.OFF else ReasoningLevel.AUTO)
-            } else showPicker = true
-        },
+        onClick = { showPicker = true },
         modifier = modifier,
     ) {
         Row(

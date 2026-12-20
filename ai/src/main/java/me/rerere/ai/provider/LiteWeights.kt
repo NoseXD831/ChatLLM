@@ -1,5 +1,6 @@
 package me.rerere.ai.provider
 
+import me.rerere.ai.core.ReasoningLevel
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -87,4 +88,17 @@ internal fun verifiedCopy(input: InputStream, target: File, size: Long, sha: Str
     } finally {
         temp.delete()
     }
+}
+
+// LiteRT uses -1 for its default. Reserve at least a quarter of short outputs for the answer.
+internal fun ReasoningLevel.liteBudget(outputLimit: Int): Int {
+    val target = when (this) {
+        ReasoningLevel.OFF, ReasoningLevel.AUTO -> return -1
+        ReasoningLevel.LOW -> 128
+        ReasoningLevel.MEDIUM -> 384
+        ReasoningLevel.HIGH -> 768
+        ReasoningLevel.XHIGH -> 1152
+        ReasoningLevel.MAX -> 1536
+    }
+    return minOf(target, (outputLimit * 3 / 4).coerceAtLeast(1))
 }

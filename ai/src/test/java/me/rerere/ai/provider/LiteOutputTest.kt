@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
+import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.ui.StreamChunk
 import org.junit.Assert.*
 import org.junit.Test
@@ -56,5 +57,25 @@ class LiteOutputTest {
     @Test(expected = IllegalStateException::class)
     fun incompleteThoughtCannotBecomeAnswer() {
         decode("draft$call")
+    }
+
+    @Test fun bareShellRequestUsesNormalToolEvents() {
+        val raw = """{"name":"workspace_shell","arguments":{"command":"sudo apt update && sudo apt upgrade -y"}}"""
+        val events = decode(raw, false)
+        assertEquals("workspace_shell", events.filterIsInstance<StreamChunk.ToolCallStart>().single().toolName)
+        assertEquals("""{"command":"sudo apt update && sudo apt upgrade -y"}""",
+            events.filterIsInstance<StreamChunk.ToolCallDelta>().single().inputDelta)
+        assertTrue(events.last() is StreamChunk.ToolCallEnd)
+        assertFalse(events.any { it is StreamChunk.TextDelta })
+        for (input in listOf("$raw</think>Hola", "draft</think>Example $raw", "draft</think>$raw$raw",
+                "draft</think>" + raw.replace("workspace_shell", "unknown"))) {
+            assertFalse(decode(input).any { it is StreamChunk.ToolCallStart })
+        }
+    }
+
+    @Test fun levelsFitLocalOutputLimit() {
+        assertEquals(listOf(-1, -1, 128, 384, 768, 1152, 1536),
+            ReasoningLevel.entries.map { it.liteBudget(2048) })
+        assertEquals(192, ReasoningLevel.MAX.liteBudget(256))
     }
 }

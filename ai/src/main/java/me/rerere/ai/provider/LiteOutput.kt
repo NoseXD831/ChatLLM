@@ -74,7 +74,8 @@ internal class LiteOutput(
                 if (candidate.isEmpty() && part.isBlank()) return
                 candidate.append(part)
                 val start = candidate.toString().trimStart()
-                if (!(OPEN.startsWith(start) || start.startsWith(OPEN))) flushText()
+                val rawObject = tools.isNotEmpty() && start.startsWith("{")
+                if (!rawObject && !OPEN.startsWith(start) && !start.startsWith(OPEN)) flushText()
             }
         }
     }
@@ -117,9 +118,14 @@ internal class LiteOutput(
     }
 
     private fun parse(value: String): Pair<String, JsonObject>? {
-        if (!value.startsWith(OPEN) || !value.endsWith(CLOSE)) return null
+        // Only a complete final object can request approval, never a reasoning fragment.
+        val payload = when {
+            value.startsWith(OPEN) && value.endsWith(CLOSE) -> value.removePrefix(OPEN).removeSuffix(CLOSE)
+            value.startsWith("{") && value.endsWith("}") -> value
+            else -> return null
+        }
         val obj = runCatching {
-            Json.parseToJsonElement(value.removePrefix(OPEN).removeSuffix(CLOSE)).jsonObject
+            Json.parseToJsonElement(payload).jsonObject
         }.getOrNull() ?: return null
         if (obj.keys != setOf("name", "arguments")) return null
         val tool = tools.singleOrNull { JsonPrimitive(it.name) == obj["name"] } ?: return null
