@@ -141,15 +141,15 @@ internal class LiteOutput(
         // Normalize only this narrow APT syntax before the user reviews the actual command.
         if (tool.prootShell && tool.name == "workspace_shell") {
             val command = args["command"]?.jsonPrimitive?.content ?: return null
-            if (sudoApt.matches(command)) {
-                return tool.name to JsonObject(args + ("command" to JsonPrimitive(command.replace("sudo ", ""))))
+            val prepared = prepareProotApt(command)
+            if (prepared != command) {
+                return tool.name to JsonObject(args + ("command" to JsonPrimitive(prepared)))
             }
         }
         return tool.name to args
     }
 
     private companion object {
-        val sudoApt = Regex("sudo apt(?:-get)? (?:update(?: && (?:sudo )?apt(?:-get)? upgrade(?: -y)?)?|upgrade(?: -y)?)")
         const val END = "<|endoftext|>"
         const val OPEN = "<tool_call>"
         const val CLOSE = "</tool_call>"

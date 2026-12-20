@@ -2,7 +2,7 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Workspace-arm64.apk)**
+**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)**
 
 El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
@@ -39,11 +39,14 @@ La CPU está seleccionada de forma predeterminada. Si el controlador de tu telé
 
 ## Verificación de esta versión
 
-Pasaron ocho pruebas unitarias del catálogo, la importación, las instrucciones del chat y la migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
+Pasaron las pruebas seleccionadas del agente, LiteRT, Workspace y migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
 
-**SHA-256 del APK ARM64** `dc8b40ea20ef38981a17e9b64e373d914d3b389c24480c956fa87b25f79ee3a7`
+**SHA-256 del APK ARM64** `f38bb16c6c0ddb23f11fc8f1570c137bcae058ba3178a6f482499ff453ca47bf`
 
 ## Terminal de Ubuntu
+
+El agente local ejecuta comandos sin entrada interactiva. Antes de mostrar la tarjeta de aprobación, ChatLLM añade `-y --no-remove` y `DEBIAN_FRONTEND=noninteractive` a instalaciones por nombre y actualizaciones sencillas de APT en PRoot. Se admite un `apt update` o `apt-get update` previo unido con `&&`. Si APT necesita eliminar paquetes, la operación se detiene. Se conservan las comprobaciones de autenticidad. Los scripts, SSH, las eliminaciones y otros programas conservan sus propios requisitos de confirmación.
+
 
 El Workspace local con PRoot usa una identidad root simulada dentro de Ubuntu. No concede acceso root a Android. Si aparece el código 127, comprueba qué programa falta con `command -v`. Para revisar paquetes sin instalarlos, usa `apt-get -s upgrade`. Revisa siempre los comandos antes de aprobarlos.
 

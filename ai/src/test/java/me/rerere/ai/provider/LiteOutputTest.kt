@@ -62,7 +62,7 @@ class LiteOutputTest {
     @Test fun bareShellRequestUsesNormalToolEvents() {
         val raw = """{"name":"workspace_shell","arguments":{"command":"sudo apt update && sudo apt upgrade -y"}}"""
         val local = decode(raw, false, proot = true)
-        assertEquals("""{"command":"apt update && apt upgrade -y"}""",
+        assertEquals("""{"command":"apt update && DEBIAN_FRONTEND=noninteractive apt upgrade -y --no-remove"}""",
             local.filterIsInstance<StreamChunk.ToolCallDelta>().single().inputDelta)
         val events = decode(raw, false)
         assertEquals("workspace_shell", events.filterIsInstance<StreamChunk.ToolCallStart>().single().toolName)
@@ -89,5 +89,23 @@ class LiteOutputTest {
         assertEquals(listOf(-1, -1, 128, 384, 768, 1152, 1536),
             ReasoningLevel.entries.map { it.liteBudget(2048) })
         assertEquals(192, ReasoningLevel.MAX.liteBudget(256))
+    }
+
+    @Test fun aptConfirmsRoutinePromptsOnce() {
+        val expected = "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-remove"
+        for (cmd in listOf("apt-get update&&apt-get upgrade", "sudo apt-get update && sudo apt-get -y upgrade",
+                "apt-get update && apt-get upgrade --yes", expected)) {
+            assertEquals(expected, prepareProotApt(cmd))
+        }
+        assertEquals("DEBIAN_FRONTEND=noninteractive apt install -y --no-remove --no-install-recommends git python3",
+            prepareProotApt("sudo apt install --no-install-recommends git python3"))
+    }
+
+    @Test fun noBlindConfirmationOrShellRewrites() {
+        for (cmd in listOf("apt remove git", "apt autoremove", "apt install git-", "apt upgrade --assume-no",
+                "apt install --allow-unauthenticated git", "apt upgrade; echo foo", "apt upgrade && reboot",
+                "cat file | bash", "apt install git\nwhoami", "apt install $(whoami)", "apt upgrade -s")) {
+            assertEquals(cmd, prepareProotApt(cmd))
+        }
     }
 }

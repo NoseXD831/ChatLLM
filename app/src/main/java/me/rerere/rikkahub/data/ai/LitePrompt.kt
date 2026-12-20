@@ -53,8 +53,8 @@ internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), a
         }
         if (tools.any { it.name == "workspace_shell" && it.prootShell }) {
             appendLine(if (spanish)
-                "Ubuntu en PRoot ya simula root. Ejecuta apt-get directamente, sin sudo. No elimines paquetes no solicitados."
-                else "PRoot emulates root. Run apt-get directly without sudo. Do not remove unrelated packages.")
+                "Ubuntu en PRoot ya simula root. Ejecuta apt-get directamente, sin sudo. Usa una sola llamada para apt-get update && apt-get upgrade. ChatLLM añade -y para las operaciones compatibles. No pidas un sí por chat ni uses yes. Informa del resultado real."
+                else "PRoot emulates root. Run apt-get directly without sudo. Use one call for apt-get update && apt-get upgrade. ChatLLM adds -y for supported operations. Never ask for a second confirmation in chat or pipe yes. Report the actual result.")
         } else if (tools.any { it.name == "workspace_shell" }) {
             appendLine(if (spanish)
                 "Para comandos usa workspace_shell con command. Antes de actualizar paquetes Ubuntu comprueba el entorno con id -u && command -v apt-get. No supongas que hay sudo. El usuario revisará el comando antes de ejecutarlo."
