@@ -67,10 +67,19 @@ class LiteOutputTest {
             events.filterIsInstance<StreamChunk.ToolCallDelta>().single().inputDelta)
         assertTrue(events.last() is StreamChunk.ToolCallEnd)
         assertFalse(events.any { it is StreamChunk.TextDelta })
-        for (input in listOf("$raw</think>Hola", "draft</think>Example $raw", "draft</think>$raw$raw",
-                "draft</think>" + raw.replace("workspace_shell", "unknown"))) {
+        for (input in listOf("$raw</think>Hola", "draft</think>Example $raw")) {
             assertFalse(decode(input).any { it is StreamChunk.ToolCallStart })
         }
+        for (input in listOf("draft</think>$raw$raw",
+                "draft</think>" + raw.replace("workspace_shell", "unknown"))) {
+            assertThrows(MissingLiteAnswer::class.java) { decode(input) }
+        }
+    }
+
+    @Test fun inventedAgentCallNeedsRepairButNormalJsonSurvives() {
+        val invalid = """{"name":"Clawd","arguments":{"message":"Would you like me to proceed?"}}"""
+        assertTrue(assertThrows(MissingLiteAnswer::class.java) { decode(invalid, false) }.invalidCall)
+        assertTrue(decode("""{"answer":42}""", false).any { it is StreamChunk.TextDelta })
     }
 
     @Test fun levelsFitLocalOutputLimit() {

@@ -5,7 +5,7 @@ import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.StreamChunk
 
-internal class MissingLiteAnswer : IllegalStateException("No final answer")
+internal class MissingLiteAnswer(val invalidCall: Boolean = false) : IllegalStateException("No final answer")
 
 // R1's template can supply the opening tag before the first generated token.
 internal class LiteOutput(
@@ -74,7 +74,7 @@ internal class LiteOutput(
                 if (candidate.isEmpty() && part.isBlank()) return
                 candidate.append(part)
                 val start = candidate.toString().trimStart()
-                val rawObject = tools.isNotEmpty() && start.startsWith("{")
+                val rawObject = start.startsWith("{")
                 if (!rawObject && !OPEN.startsWith(start) && !start.startsWith(OPEN)) flushText()
             }
         }
@@ -110,7 +110,11 @@ internal class LiteOutput(
             emit(StreamChunk.ToolCallEnd(id))
             return true
         }
-        if (candidate.toString().trimStart().startsWith(OPEN)) throw MissingLiteAnswer()
+        val raw = candidate.toString().trimStart()
+        if (raw.startsWith(OPEN) || (raw.startsWith("{") &&
+                raw.contains("\"name\"") && raw.contains("\"arguments\""))) {
+            throw MissingLiteAnswer(invalidCall = true)
+        }
         if (candidate.isNotBlank()) flushText()
         if (text) emit(StreamChunk.TextEnd(id))
         if (!text) throw MissingLiteAnswer()

@@ -235,9 +235,16 @@ class ChatRequestFactory(
         val assistant = turn.assistant
         val local = turn.providerSetting.id == me.rerere.ai.provider.liteId
         val spanish = context.resources.configuration.locales[0].language == "es"
-        val afterTool = local && messages.takeLastWhile { it.role != MessageRole.USER }
-            .any { msg -> msg.parts.any { it is UIMessagePart.Tool && it.isExecuted } }
-        val stepTools = if (afterTool) emptyList() else turn.tools.forStep(messages)
+        val results = if (local) messages.takeLastWhile { it.role != MessageRole.USER }
+            .flatMap { it.parts }.filterIsInstance<UIMessagePart.Tool>().filter { it.isExecuted }
+        else emptyList()
+        val checked = canContinueLiteCheck(results)
+        val afterTool = results.isNotEmpty() && !checked
+        val stepTools = when {
+            afterTool -> emptyList()
+            checked -> turn.tools.filter { it.name == "workspace_shell" }
+            else -> turn.tools.forStep(messages)
+        }
         val requestMessages = buildList {
             val system = buildString {
                 val effectiveSystemPrompt =
@@ -273,6 +280,9 @@ class ChatRequestFactory(
                         appendLine(if (spanish) "Fecha y hora del dispositivo: $now" else "Device local date and time: $now")
                     }
                     appendLine(liteReplyGuide(spanish, stepTools, afterTool))
+                    if (checked) appendLine(if (spanish)
+                        "La comprobación ya terminó. No la repitas. Si faltaba una acción solicitada, propón ahora el comando exacto. No amplíes el alcance."
+                    else "The check is complete. Do not repeat it. Propose the remaining requested command only if needed.")
                 }
                 // 工具prompt
                 if (!local) stepTools.forEach { tool ->

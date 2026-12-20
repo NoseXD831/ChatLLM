@@ -2,10 +2,27 @@ package me.rerere.rikkahub.data.ai
 
 import me.rerere.ai.core.InputSchema
 import me.rerere.ai.core.Tool
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.ai.ui.ToolApprovalState
+import kotlinx.serialization.json.*
 
 internal fun List<Tool>.liteTools() = filter {
     it.name in setOf("workspace_shell", "workspace_read_file", "workspace_write_file", "workspace_edit_file", "search_web")
 }.map { it.copy(needsApproval = { true }) }
+
+// One successful, explicitly approved environment check may precede the actual operation.
+internal fun canContinueLiteCheck(results: List<UIMessagePart.Tool>): Boolean {
+    val check = results.singleOrNull() ?: return false
+    if (check.toolName != "workspace_shell" || check.approvalState != ToolApprovalState.Approved) return false
+    val output = (check.output.singleOrNull() as? UIMessagePart.Text)?.text ?: return false
+    return runCatching {
+        val command = Json.parseToJsonElement(check.input).jsonObject["command"]?.jsonPrimitive?.content?.trim()
+        val result = Json.parseToJsonElement(output).jsonObject
+        command in setOf("id", "id -u", "pwd", "cat /etc/os-release", "command -v apt-get",
+            "command -v apt", "id -u && command -v apt-get", "apt list --upgradable") &&
+            result["exitCode"] == JsonPrimitive(0) && result["timedOut"] == JsonPrimitive(false)
+    }.getOrDefault(false)
+}
 
 internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), afterTool: Boolean = false): String {
     val guide = if (spanish) {
@@ -14,7 +31,9 @@ internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), a
     } else {
         "Reply directly in English unless asked otherwise. Keep greetings brief."
     }
-    if (afterTool) return guide + " Summarize only the tool result. Report refusals or errors honestly."
+    if (afterTool) return guide + if (spanish)
+        "Resume el resultado en español sin JSON. Informa de errores o rechazos. No pidas otra confirmación."
+    else "Summarize the result without JSON. Report errors or denials. Do not ask for confirmation."
     if (tools.isEmpty()) return guide + if (spanish) {
         "No tienes acceso a archivos, terminal, internet ni herramientas. No afirmes haber ejecutado acciones."
     } else {
@@ -23,18 +42,18 @@ internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), a
     return buildString {
         appendLine(guide)
         appendLine(if (spanish)
-            "Si solo preguntan si puedes hacer algo, responde y aclara el alcance. Para ejecutar una acción, solicita aprobación con una única llamada. Usa el nombre exacto y los argumentos indicados."
-            else "Answer capability questions directly. For actions request approval with one call using the exact name and required arguments.")
+            "Responde en texto normal. Para una petición de acción, incluso si empieza con «puedes», envía una llamada válida directamente. La app solicita aprobación. No pidas otro sí ni uses tu nombre como herramienta."
+            else "Use plain text for answers. For actions submit a single tool call directly. The app requests approval. Never use your own name as a tool.")
         appendLine(if (spanish)
-            "Devuelve solo JSON entre <tool_call> y </tool_call>. name es el nombre y arguments un objeto con valores de texto."
-            else "Return only JSON inside <tool_call> and </tool_call>. Use name for the tool name and arguments for an object of string values.")
+            "Solo para invocar una herramienta devuelve JSON entre <tool_call> y </tool_call>. name es el nombre y arguments un objeto con valores de texto."
+            else "Only for tool calls return JSON inside <tool_call> and </tool_call>. Use name for the tool name and arguments for an object of string values.")
         tools.forEach { tool ->
             val schema = tool.parameters() as? InputSchema.Obj
             appendLine("${tool.name}(${schema?.required.orEmpty().joinToString()})")
         }
         if (tools.any { it.name == "workspace_shell" }) {
             appendLine(if (spanish)
-                "Para comandos usa workspace_shell con command. Comprueba el gestor de paquetes y los permisos antes de actualizar. No supongas que hay sudo. El usuario revisará el comando antes de ejecutarlo."
+                "Para comandos usa workspace_shell con command. Antes de actualizar paquetes Ubuntu comprueba el entorno con id -u && command -v apt-get. No supongas que hay sudo. El usuario revisará el comando antes de ejecutarlo."
                 else "For commands use workspace_shell with command. Check package manager and permissions before upgrading. Do not assume sudo is available. The user reviews commands before execution.")
         }
         appendLine(if (spanish) "Nunca afirmes haber ejecutado algo sin recibir el resultado." else "Never claim to have run a tool without a result.")
