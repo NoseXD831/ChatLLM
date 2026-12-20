@@ -15,9 +15,9 @@ class LiteOutputTest {
     }, execute = { error("Stream decoding must never execute") })
     private val call = """<tool_call>{"name":"workspace_shell","arguments":{"command":"pwd"}}</tool_call>"""
 
-    private fun decode(input: String, implicit: Boolean = true, native: Boolean = false) = runBlocking {
+    private fun decode(input: String, implicit: Boolean = true, native: Boolean = false, proot: Boolean = false) = runBlocking {
         val events = mutableListOf<StreamChunk>()
-        val stream = LiteOutput("id", implicit, listOf(shell)) { events.add(it) }
+        val stream = LiteOutput("id", implicit, listOf(shell.copy(prootShell = proot))) { events.add(it) }
         if (native) stream.accept("draft", true)
         input.forEach { stream.accept(it.toString(), false) }
         stream.finish()
@@ -61,6 +61,9 @@ class LiteOutputTest {
 
     @Test fun bareShellRequestUsesNormalToolEvents() {
         val raw = """{"name":"workspace_shell","arguments":{"command":"sudo apt update && sudo apt upgrade -y"}}"""
+        val local = decode(raw, false, proot = true)
+        assertEquals("""{"command":"apt update && apt upgrade -y"}""",
+            local.filterIsInstance<StreamChunk.ToolCallDelta>().single().inputDelta)
         val events = decode(raw, false)
         assertEquals("workspace_shell", events.filterIsInstance<StreamChunk.ToolCallStart>().single().toolName)
         assertEquals("""{"command":"sudo apt update && sudo apt upgrade -y"}""",

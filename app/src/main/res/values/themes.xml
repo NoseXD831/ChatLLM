@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <style name="Theme.Rikkahub" parent="android:Theme.Material.Light.NoActionBar">
+  <style name="Theme.ChatLLM" parent="android:Theme.Material.Light.NoActionBar">
     <item name="android:windowBackground">@drawable/chatllm_launch</item>
     <item name="android:windowSplashScreenBackground">@android:color/black</item>
     <item name="android:windowSplashScreenAnimatedIcon">@drawable/chatllm_foreground</item>

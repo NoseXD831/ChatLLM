@@ -65,7 +65,8 @@ suspend fun createWorkspaceTools(
             add(createWriteFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
             add(createEditFileTool(workspaceId, layout, ::needsApproval, workspaceRepository))
         }
-        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background))
+        add(createShellTool(workspaceId, layout, ::needsApproval, workspaceRepository, shellCwd, background)
+            .copy(prootShell = workspace.capabilities().rootfs))
         if (workspace.capabilities().rootfs) addAll(dependencyTools(workspaceRepository, workspaceId, shellCwd.orEmpty()))
         if (background != null) {
             add(createShellOutputTool(background))

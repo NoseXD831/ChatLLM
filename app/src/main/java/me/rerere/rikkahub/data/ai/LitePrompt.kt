@@ -51,7 +51,11 @@ internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), a
             val schema = tool.parameters() as? InputSchema.Obj
             appendLine("${tool.name}(${schema?.required.orEmpty().joinToString()})")
         }
-        if (tools.any { it.name == "workspace_shell" }) {
+        if (tools.any { it.name == "workspace_shell" && it.prootShell }) {
+            appendLine(if (spanish)
+                "Ubuntu en PRoot ya simula root. Ejecuta apt-get directamente, sin sudo. No elimines paquetes no solicitados."
+                else "PRoot emulates root. Run apt-get directly without sudo. Do not remove unrelated packages.")
+        } else if (tools.any { it.name == "workspace_shell" }) {
             appendLine(if (spanish)
                 "Para comandos usa workspace_shell con command. Antes de actualizar paquetes Ubuntu comprueba el entorno con id -u && command -v apt-get. No supongas que hay sudo. El usuario revisará el comando antes de ejecutarlo."
                 else "For commands use workspace_shell with command. Check package manager and permissions before upgrading. Do not assume sudo is available. The user reviews commands before execution.")

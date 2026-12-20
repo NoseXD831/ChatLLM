@@ -123,7 +123,7 @@ class ProotShellRunner(
             "-l",
             "-c",
             script,
-            "rikkahub",
+            "ChatLLM",
             context.prootCwd(),
             context.command,
         )
@@ -187,10 +187,10 @@ class ProotShellRunner(
         private const val TRACKED_SCRIPT = "echo \"\$\$ \$PPID\" > \"\$3\"; $EXEC_SCRIPT"
 
         /** Rootfs 内存放后台命令日志与进程号的目录 */
-        private const val BACKGROUND_DIR = "/tmp/rikkahub/background"
+        private const val BACKGROUND_DIR = "/tmp/chatllm/background"
 
         /** Rootfs 内存放前台命令进程号的目录 */
-        private const val EXEC_DIR = "/tmp/rikkahub/exec"
+        private const val EXEC_DIR = "/tmp/chatllm/exec"
 
         /** 清空宿主机环境变量后 Rootfs 内的基础环境 */
         private val ROOTFS_ENV = listOf(

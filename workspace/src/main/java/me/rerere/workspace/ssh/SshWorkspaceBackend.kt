@@ -173,7 +173,7 @@ class SshWorkspaceBackend(
                 "-l",
                 "-c",
                 "cd -- \"\$1\" && eval \"\$2\"",
-                "rikkahub",
+                "ChatLLM",
                 workingDir,
                 command,
             ).joinToString(" ") { it.shellQuote() }

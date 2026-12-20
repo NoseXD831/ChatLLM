@@ -280,7 +280,7 @@ internal class SshConnection private constructor(
                         ?: throw IOException("SSH private key is required for $label")
                     try {
                         jsch.addIdentity(
-                            "rikkahub",
+                            "ChatLLM",
                             "$privateKey\n".toByteArray(),
                             null,
                             passphrase?.takeIf { it.isNotEmpty() }?.toByteArray(),

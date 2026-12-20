@@ -15,6 +15,7 @@ data class Tool(
     val parameters: () -> InputSchema? = { null },
     val systemPrompt: (model: Model, messages: List<UIMessage>) -> String = { _, _ -> "" },
     val needsApproval: (JsonElement) -> Boolean = { false },
+    @kotlinx.serialization.Transient val prootShell: Boolean = false,
     val execute: suspend (JsonElement) -> List<UIMessagePart>
 )
 
