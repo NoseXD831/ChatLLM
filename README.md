@@ -2,9 +2,11 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[APK anterior 3.4.0 · Android ARM64 · CPU y GPU](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)**
+**[Descargar APK 3.4.1 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.1-arm64.apk)**
 
-El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
+[Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.0](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)
+
+El APK de prueba requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
 ## Cambios de la versión 3.4.1
 
@@ -53,7 +55,7 @@ La CPU está seleccionada de forma predeterminada. En la ficha de un modelo inst
 - Quedaron sin ejecutar tres casos que necesitan recursos externos al conjunto de pruebas básico. Son la búsqueda con el laboratorio SearXNG, una inferencia con pesos locales y la importación de un archivo de DeepSeek.
 - Se compiló un APK de prueba ARM64 con versión 203, firma de prueba, sufijo de paquete `.debug` y depuración deshabilitada. Para esta comprobación se reutilizaron los recursos web, se desactivaron la optimización R8 y el control de lint de publicación y se limitó el empaquetado a ARM64. La configuración normal de publicación conserva sus optimizaciones. El compilador avisó de entradas del perfil de arranque no encontradas.
 - El APK pasó la comprobación de firma v2 y la alineación a 16 KiB. Coinciden el identificador de paquete y el certificado del APK de prueba 3.4.0 examinado. SHA-256 del archivo de prueba 3.4.1 `01fa9995a4ae8fe199bb431ff366f43c9d67ee239feaae3ef446e08b9cd61d87`.
-- Falta validación en Android de la instalación, las pantallas, las descargas en segundo plano, el rendimiento de inferencia y la autorización con una cuenta real. El enlace de descarga anterior conserva la versión 3.4.0.
+- Falta validación en Android de la instalación, las pantallas, las descargas en segundo plano, el rendimiento de inferencia y la autorización con una cuenta real.
 
 ## Verificación de la entrega anterior
 
