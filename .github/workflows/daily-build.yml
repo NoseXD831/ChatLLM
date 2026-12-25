@@ -93,7 +93,9 @@ jobs:
       - name: Gradle Build
         run: |
           chmod +x gradlew
-          ./gradlew assembleGithubRelease
+          # Direct downloads use the variant without phone control or all-files access.
+          ./gradlew :app:assemblePlayRelease
+          python3 tools/audit/direct_apk.py app/build/outputs/apk/play/release/*.apk
 
       # 把 APK 直接发布为 Prerelease，用户点链接即可下载单个 apk，无需登录、无需解压
       - name: Publish nightly prerelease
@@ -109,5 +111,5 @@ jobs:
             > ⚠️ 开发版本，可能不稳定，仅供测试。
           # mapping.txt 用于还原混淆后的崩溃堆栈，所有 ABI 的 APK 共用这一份
           files: |
-            app/build/outputs/apk/github/release/*.apk
-            app/build/outputs/mapping/githubRelease/mapping.txt
+            app/build/outputs/apk/play/release/*.apk
+            app/build/outputs/mapping/playRelease/mapping.txt
