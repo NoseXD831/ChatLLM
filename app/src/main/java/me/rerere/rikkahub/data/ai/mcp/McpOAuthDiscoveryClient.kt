@@ -181,6 +181,7 @@ internal class McpOAuthDiscoveryClient(
 
         /** RFC 8707 与 MCP 规范使用的 canonical resource URI。 */
         fun canonicalResource(serverUrl: String): String {
+            if (isGitHubMcp(serverUrl)) return GITHUB_RESOURCE.dropLast(1)
             val url = serverUrl.toHttpUrlOrNull() ?: return serverUrl
             val canonical = url.newBuilder().fragment(null).build().toString()
             // 根路径不带尾部斜杠（如 https://mcp.mongodb.com），与资源服务器声明的 resource 保持一致
@@ -203,3 +204,11 @@ internal fun McpOAuthDiscoveryClient.AuthorizationServerMetadata.registrationAut
         "client_secret_post" in authMethods -> "client_secret_post"
         else -> error("Unsupported token endpoint authentication")
     }
+
+internal fun validPublicClient(id: String, documents: Boolean): Boolean {
+    if (id.isBlank() || id.length > 512 || id.any { it.isWhitespace() || it.isISOControl() }) return false
+    if (!id.contains("://")) return id.matches(Regex("[a-zA-Z0-9._:-]+"))
+    val url = id.toHttpUrlOrNull() ?: return false
+    return documents && url.isHttps && url.encodedPath != "/" && url.username.isEmpty() &&
+        url.password.isEmpty() && url.query == null && url.fragment == null
+}

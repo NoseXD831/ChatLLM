@@ -14,6 +14,8 @@ internal class LiteOutput(
     private val tools: List<Tool>,
     private val emit: suspend (StreamChunk) -> Unit,
 ) {
+    var previous: List<Pair<String, JsonElement>> = emptyList()
+    private val loop = LoopGuard()
     private var reasoning = false
     private var text = false
     private var inside = implicit
@@ -51,6 +53,10 @@ internal class LiteOutput(
             return
         }
         if (text) {
+            if (loop.repeats(delta)) {
+                stopped = true
+                return
+            }
             emit(StreamChunk.TextDelta(id, delta))
             return
         }
@@ -105,6 +111,9 @@ internal class LiteOutput(
         endThought()
         val call = parse(candidate.toString().trim())
         if (call != null) {
+            if (previous.any { it.first == call.first && it.second == call.second }) {
+                throw MissingLiteAnswer(invalidCall = true)
+            }
             emit(StreamChunk.ToolCallStart(id, call.first))
             emit(StreamChunk.ToolCallDelta(id, inputDelta = call.second.toString()))
             emit(StreamChunk.ToolCallEnd(id))
@@ -136,6 +145,11 @@ internal class LiteOutput(
         val args = obj["arguments"] as? JsonObject ?: return null
         val schema = tool.parameters() as? InputSchema.Obj ?: return null
         if (!args.keys.containsAll(schema.required.orEmpty()) || !schema.properties.keys.containsAll(args.keys)) return null
+        if (tool.name.startsWith("mcp__") || tool.name == "discover_mcp" || tool.name == "memory_read") {
+            if (!args.all { (key, value) -> fits(value, schema.properties[key] as? JsonObject) }) return null
+            return tool.name to args
+        }
+        if (tool.name == "memory_write" && args["if_version"] != JsonPrimitive("new")) return null
         if (args.any { (key, v) -> v !is JsonPrimitive || !v.isString || v.content.isBlank() ||
                 schema.properties[key]?.jsonObject?.get("type") != JsonPrimitive("string") }) return null
         // Normalize only this narrow APT syntax before the user reviews the actual command.
@@ -153,5 +167,25 @@ internal class LiteOutput(
         const val END = "<|endoftext|>"
         const val OPEN = "<tool_call>"
         const val CLOSE = "</tool_call>"
+    }
+}
+
+private fun fits(value: JsonElement, schema: JsonObject?): Boolean {
+    if (schema == null || value == JsonNull) return false
+    val allowed = schema["enum"] as? JsonArray
+    if (allowed != null && value !in allowed) return false
+    val scalar = value as? JsonPrimitive
+    return when ((schema["type"] as? JsonPrimitive)?.content) {
+        "string" -> scalar?.isString == true
+        "integer" -> scalar != null && !scalar.isString && scalar.longOrNull != null
+        "number" -> scalar != null && !scalar.isString && scalar.doubleOrNull?.isFinite() == true
+        "boolean" -> scalar != null && !scalar.isString && scalar.booleanOrNull != null
+        "array" -> value is JsonArray && value.all { fits(it, schema["items"] as? JsonObject) }
+        "object" -> {
+            val fields = schema["properties"] as? JsonObject ?: return false
+            value is JsonObject && value.all { fits(it.value, fields[it.key] as? JsonObject) } &&
+                (schema["required"] as? JsonArray).orEmpty().all { (it as? JsonPrimitive)?.content in value.keys }
+        }
+        else -> false
     }
 }

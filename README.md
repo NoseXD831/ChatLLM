@@ -2,9 +2,19 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
 
-**[Descargar APK de prueba para Android ARM64 · CPU y GPU · 73 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)**
+**[APK anterior 3.4.0 · Android ARM64 · CPU y GPU](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)**
 
 El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
+
+## Cambios de la versión 3.4.1
+
+- **Elección de modelo.** La cabecera diferencia el modelo local del externo. Si falta el modelo fijado, vuelve a elegirlo. El selector avisa antes de pasar de local a un proveedor externo que podría recibir el historial. Los encabezados de la lista se desplazan con sus modelos.
+- **Privacidad.** Cuando el modelo rápido es externo, el chat local toma el título del primer mensaje y omite las sugerencias externas. Se excluyen los chats locales de la consolidación automática de memoria en segundo plano. La búsqueda web, los servidores MCP y las herramientas remotas pueden usar Internet si se autorizan.
+- **Memoria y contexto.** LiteRT busca hasta tres fragmentos relevantes en la memoria existente del asistente. Con las referencias entre chats habilitadas, puede reconocer comprobaciones previas de la terminal en ese mismo espacio. El historial se ajusta a una estimación de la ventana disponible. Las instrucciones o mensajes demasiado largos generan un aviso.
+- **Agente local experimental.** Puede solicitar hasta cuatro pasos por turno con aprobación individual, consultar documentos, trabajar con la memoria y descubrir herramientas MCP. Un fallo detectado o una denegación detiene la cadena. El modelo puede no generar una llamada válida. El chat identifica los códigos 126 y 127 de la terminal.
+- **Conexiones.** En MCP puedes indicar el identificador de cliente público del servidor. Para GitHub usa `https://api.githubcopilot.com/mcp/` y el ID público de tu propia aplicación OAuth con Device Flow habilitado. Se acepta la dirección oficial del recurso con o sin barra final. Nunca pegues el secreto del cliente en ese campo.
+- **Compartir proveedores.** El QR y la opción de compartir envían el nombre, el tipo y la dirección base sin claves, cabeceras ni parámetros de consulta. Revisa que la ruta y el nombre no incluyan datos privados. El destinatario debe configurar sus propias credenciales.
+- **Idioma.** Se ampliaron los recursos en español de Ajustes, asistentes, permisos, herramientas, memoria, archivos, multimedia y notificaciones. La revisión visual en un teléfono sigue pendiente.
 
 ## Cambios en la inferencia local
 
@@ -16,11 +26,11 @@ El APK de depuración requiere Android 8.0 o posterior. Elige el modelo dentro d
 - Los modelos locales pueden solicitar herramientas con un objeto JSON completo en la respuesta final, con o sin etiquetas de llamada. Una petición válida de `workspace_shell` usa la tarjeta de terminal habitual. El contenido de «Pensando» nunca ejecuta comandos.
 - Herramientas locales experimentales con aprobación por operación. Vincula al agente un Workspace con terminal disponible y permisos de lectura, escritura y shell. Prueba con «Ejecuta pwd en la terminal». Una misma petición puede incluir una comprobación del entorno y después la operación solicitada. Cada comando requiere aprobación en su tarjeta. Si la comprobación falla o se rechaza, la secuencia termina. También se admiten operaciones de archivo y búsqueda web si están habilitadas. La búsqueda requiere conexión y envía la consulta al proveedor elegido.
 - Cada modelo pendiente muestra un botón de descarga incluso con la ficha cerrada. Toca la flecha para abrir o cerrar los detalles. Abrir otra ficha cierra la anterior y conserva la descarga en curso.
-- Toca el icono de descarga de cualquiera de los ocho modelos públicos para iniciar la descarga dentro de la app. Mantén abierta la pestaña Local. Puedes cancelar desde la tarjeta. ChatLLM comprueba el tamaño y SHA-256 antes de registrar el modelo.
+- Toca el icono de descarga de cualquiera de los ocho modelos públicos para iniciar la descarga dentro de la app. WorkManager continúa la transferencia al salir de la pestaña. Puedes pausar, reanudar o descartar el archivo parcial. Android puede aplazar la descarga. Si el servidor no permite reanudar, se reiniciará desde cero. ChatLLM comprueba el tamaño y SHA-256 antes de registrar el modelo.
 - Cada tarjeta usa el icono de su familia o un avatar con iniciales. Gemma 3 requiere acceso previo en Hugging Face y un token de lectura para esa descarga. También puedes importar un archivo compatible.
-- El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras dos minutos de inactividad. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
+- El chat incorpora respuestas en streaming y cancelación. El motor conserva los pesos en memoria entre solicitudes y los libera tras 1, 2, 5 o 10 minutos de inactividad, según tu elección. El panel muestra tiempos de carga y respuesta, velocidad de generación y muestras del uso de memoria.
 
-> **Si actualizas desde una versión anterior**, revisa el modelo seleccionado antes de enviar mensajes en chats antiguos. Si el modelo anterior ya no existe, el asistente puede usar su modelo predeterminado, incluido un proveedor en la nube.
+> **Si actualizas desde una versión anterior**, revisa el modelo seleccionado antes de enviar mensajes en chats antiguos. Si se eliminó el modelo fijado, selecciona otro para seguir.
 
 ## Cómo añadir un modelo propio
 
@@ -35,13 +45,21 @@ Los modelos propios aparecen al principio de la lista. Los archivos idénticos s
 3. Pulsa **Cargar en memoria** y selecciona **Qwen3-0.6B · INT4 · LiteRT-LM** en el chat.
 4. Usa la bombilla para elegir el nivel de razonamiento en Qwen3 de 0,6B o 1,7B y MiniCPM5.
 
-La CPU está seleccionada de forma predeterminada. Si el controlador de tu teléfono falla al cargar el modelo en GPU, vuelve a CPU. Qwen3-4B Thinking y Gemma 4 E2B pueden agotar la memoria de dispositivos con 8 GB de RAM.
+La CPU está seleccionada de forma predeterminada. En la ficha de un modelo instalado puedes comparar CPU y GPU con la misma petición breve. La primera ejecución calienta el motor y la media de las dos siguientes decide qué opción usar. Si la inicialización en GPU devuelve un error recuperable se intenta con CPU. Un fallo nativo del controlador aún puede cerrar la aplicación. Qwen3-4B Thinking y Gemma 4 E2B pueden agotar la memoria de dispositivos con 8 GB de RAM.
 
-## Verificación de esta versión
+## Verificación de 3.4.1
+
+- De 948 casos en los módulos app, ai y oauth, 943 pasaron en la primera ejecución y 5 se omitieron. Dos de los omitidos pasaron después contra el ejemplo oficial simple-auth del SDK Python MCP 1.29.0 en localhost. Se comprobó la llamada MCP `initialize` tras el intercambio de código con PKCE S256 y el rechazo del verificador incorrecto. No se usó una cuenta de GitHub.
+- Quedaron sin ejecutar tres casos que necesitan recursos externos al conjunto de pruebas básico. Son la búsqueda con el laboratorio SearXNG, una inferencia con pesos locales y la importación de un archivo de DeepSeek.
+- Se compiló un APK de prueba ARM64 con versión 203, firma de prueba, sufijo de paquete `.debug` y depuración deshabilitada. Para esta comprobación se reutilizaron los recursos web, se desactivaron la optimización R8 y el control de lint de publicación y se limitó el empaquetado a ARM64. La configuración normal de publicación conserva sus optimizaciones. El compilador avisó de entradas del perfil de arranque no encontradas.
+- El APK pasó la comprobación de firma v2 y la alineación a 16 KiB. Coinciden el identificador de paquete y el certificado del APK de prueba 3.4.0 examinado. SHA-256 del archivo de prueba 3.4.1 `01fa9995a4ae8fe199bb431ff366f43c9d67ee239feaae3ef446e08b9cd61d87`.
+- Falta validación en Android de la instalación, las pantallas, las descargas en segundo plano, el rendimiento de inferencia y la autorización con una cuenta real. El enlace de descarga anterior conserva la versión 3.4.0.
+
+## Verificación de la entrega anterior
 
 Pasaron las pruebas seleccionadas del agente, LiteRT, Workspace y migración. Se verificaron la firma del APK ARM64, la alineación a 16 KiB y la inclusión de la biblioteca GPU. Quedan pendientes la prueba en Android de la importación de un modelo externo real, la inferencia con cada variante, la cancelación y la comparación de rendimiento en un teléfono físico.
 
-**SHA-256 del APK ARM64** `f38bb16c6c0ddb23f11fc8f1570c137bcae058ba3178a6f482499ff453ca47bf`
+**SHA-256 del APK ARM64 anterior** `f38bb16c6c0ddb23f11fc8f1570c137bcae058ba3178a6f482499ff453ca47bf`
 
 ## Terminal de Ubuntu
 

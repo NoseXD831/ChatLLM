@@ -309,6 +309,21 @@ private fun ChatPageContent(
     val workspaceRepository: WorkspaceRepository = koinInject()
     val sessionActivity by vm.sessionActivity.collectAsStateWithLifecycle()
 
+    val missingModel = stringResource(R.string.route_missing)
+    var external by remember(conversation.id, currentChatModel?.id) { mutableStateOf<Model?>(null) }
+    external?.let { candidate ->
+        val provider = candidate.findProvider(setting.providers)
+        AlertDialog(
+            onDismissRequest = { external = null },
+            title = { Text(stringResource(R.string.route_switch)) },
+            text = { Text(stringResource(R.string.route_info, candidate.displayName, provider?.name.orEmpty())) },
+            confirmButton = { TextButton(enabled = provider != null, onClick = {
+                vm.setChatModel(candidate)
+                external = null
+            }) { Text(stringResource(android.R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { external = null }) { Text(stringResource(android.R.string.cancel)) } }
+        )
+    }
     var previewMode by rememberSaveable { mutableStateOf(false) }
     val selectionState = rememberChatSelectionState()
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -424,7 +439,7 @@ private fun ChatPageContent(
                     },
                     onSendClick = {
                         if (currentChatModel == null) {
-                            toaster.show("请先选择模型", type = ToastType.Error)
+                            toaster.show(missingModel, type = ToastType.Error)
                             return@ChatInput
                         }
                         if (inputState.isEditing()) {
@@ -450,7 +465,14 @@ private fun ChatPageContent(
                         }
                         inputState.clearInput()
                     },
-                    onUpdateChatModel = vm::setChatModel,
+                    onUpdateChatModel = { candidate ->
+                        val local = me.rerere.ai.provider.liteId
+                        val from = currentChatModel?.findProvider(setting.providers)
+                        val to = candidate.findProvider(setting.providers)
+                        if ((from?.id == local || (from == null && conversation.config != null)) && to?.id != local) {
+                            external = candidate
+                        } else vm.setChatModel(candidate)
+                    },
                     onUpdateAssistant = vm::updateAssistant,
                     onMoreClick = {
                         showFilesSheet = true
@@ -703,7 +725,7 @@ private fun TopBar(
                 color = Color.Transparent,
             ) {
                 Column {
-                    val provider = chatModel?.findProvider(providers = settings.providers, checkOverwrite = false)
+                    val provider = chatModel?.findProvider(providers = settings.providers)
                     Text(
                         text = conversation.title.ifBlank { stringResource(R.string.chat_page_new_chat) },
                         maxLines = 1,
@@ -712,12 +734,13 @@ private fun TopBar(
                     )
                     if (chatModel != null && provider != null) {
                         Text(
-                            text = "${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
+                            text = stringResource(if (provider.id == me.rerere.ai.provider.liteId) R.string.route_local else R.string.route_cloud) +
+                                " · ${assistant.name.ifBlank { stringResource(R.string.assistant_page_default_assistant) }} / ${chatModel.displayName} (${provider.name})",
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             color = LocalContentColor.current.copy(0.65f),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
                             )
                         )
                     }

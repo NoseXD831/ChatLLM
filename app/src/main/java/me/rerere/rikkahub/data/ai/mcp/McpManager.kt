@@ -120,15 +120,16 @@ class McpManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: McpClientUnavailableException) {
-            return listOf(UIMessagePart.Text("Failed to execute MCP tool: ${e.message ?: e.javaClass.name}"))
+            return listOf(UIMessagePart.Text("""{"error":"MCP unavailable"}"""))
         }
-        return result.content.map { content ->
+        val parts = result.content.map { content ->
             when (content) {
                 is TextContent -> UIMessagePart.Text(content.text)
                 is ImageContent -> convertImageContentToFilePart(content)
                 else -> UIMessagePart.Text(JsonInstant.encodeToString(content))
             }
         }
+        return if (result.isError == true) listOf(UIMessagePart.Text("""{"isError":true}""")) + parts else parts
     }
 
     suspend fun addClient(config: McpServerConfig) = sessionRegistry.addClient(config)

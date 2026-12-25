@@ -121,29 +121,15 @@ class ConversationConfigTest {
     }
 
     @Test
-    fun `bound conversation falls back to the assistant model when its model is removed`() {
+    fun `missing model blocks sending until a user explicitly rebinds the chat`() {
         val bound = conversation().bindConfig(settings())
-        val withoutModelA = settings(assistant.copy(chatModelId = null)).copy(
+        val changed = settings(assistant.copy(chatModelId = null)).copy(
             providers = listOf(ProviderSetting.OpenAI(models = listOf(modelB))),
         )
-
-        assertEquals(modelB.id, withoutModelA.getChatModelOf(bound)?.id)
-        // 会话上固定的内置搜索开关属于被删掉的模型，不能套到退回的模型上
-        assertEquals(modelB, withoutModelA.getChatModelOf(bound))
-    }
-
-    @Test
-    fun `binding again pins the assistant model once the pinned model is removed`() {
-        val bound = conversation().bindConfig(settings())
-        val withoutModelA = settings(assistant.copy(chatModelId = null)).copy(
-            providers = listOf(ProviderSetting.OpenAI(models = listOf(modelB))),
-        )
-
-        val rebound = bound.bindConfig(withoutModelA)
-
-        assertEquals(bound.config?.copy(chatModelId = modelB.id, builtInSearch = false), rebound.config)
-        assertEquals(bound.modeInjectionIds, rebound.modeInjectionIds)
-        assertSame(rebound, rebound.bindConfig(withoutModelA))
+        assertEquals(null, changed.getChatModelOf(bound))
+        assertSame(bound, bound.bindConfig(changed))
+        val updated = bound.withAssistantUpdate(changed.getAssistantOf(bound).copy(chatModelId = modelB.id), changed)
+        assertEquals(modelB, changed.getChatModelOf(updated))
     }
 
     @Test

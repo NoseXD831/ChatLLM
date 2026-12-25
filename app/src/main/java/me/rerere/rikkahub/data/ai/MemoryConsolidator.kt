@@ -79,7 +79,9 @@ class MemoryConsolidator(
 
     override suspend fun pendingOf(conversation: Conversation): PendingMemoryConversation? =
         withContext(Dispatchers.IO) {
-            val assistant = settingsStore.awaitLoaded().getAssistantById(conversation.assistantId)
+            val settings = settingsStore.awaitLoaded()
+            if (settings.skipRemoteConsolidation(conversation)) return@withContext null
+            val assistant = settings.getAssistantById(conversation.assistantId)
                 ?.takeIf { it.enableMemory } ?: return@withContext null
             val pending = loadPendingTurns(conversation)
             if (pending.turns.isEmpty()) {
@@ -159,7 +161,7 @@ class MemoryConsolidator(
 
         val batches = conversationIds
             .mapNotNull { conversationRepo.getConversationById(it) }
-            .filter { it.assistantId in assistantIds }
+            .filter { it.assistantId in assistantIds && !settings.skipRemoteConsolidation(it) }
             .sortedByDescending { it.updateAt }
             .mapNotNull { conversation ->
                 val pending = loadPendingTurns(conversation)
@@ -434,3 +436,10 @@ internal fun List<IndexedValue<UIMessage>>.toMemoryTranscript(userLength: Int, a
         }
         listOfNotNull("[${message.role.name} #$position]: $text".takeIf { text.isNotEmpty() }) + memoryWrites
     }.joinToString("\n\n")
+
+// A local chat can use the shared index and explicit memory tools, without sending a
+// transcript to a background model. Ordinary cloud chats retain their existing scheduler.
+private fun Settings.skipRemoteConsolidation(chat: Conversation): Boolean {
+    val route = getChatModelOf(chat)?.findProvider(providers) ?: return true
+    return route.id == me.rerere.ai.provider.liteId
+}

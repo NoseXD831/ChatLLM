@@ -112,25 +112,18 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
 fun Settings.getChatModelOf(conversation: Conversation): Model? {
     val assistantModel = findModelById(getStoredAssistantOf(conversation).chatModelId ?: chatModelId)
     val config = conversation.config ?: return assistantModel
-    // 固定的模型被删除后退回助手当前的模型，内置搜索也跟随该模型自身的开关
-    val model = findModelById(config.chatModelId) ?: return assistantModel
+    // Missing IDs include legacy local models. Never silently rebind an existing chat.
+    val model = findModelById(config.chatModelId) ?: return null
     return model.copy(
         tools = if (config.builtInSearch) model.tools + BuiltInTools.Search else model.tools - BuiltInTools.Search
     )
 }
 
-/**
- * 把助手当前的配置固定到会话上。已经固定过的会话原样返回，
- * 只有固定的模型被删除时才改为固定助手当前的模型，之后不再跟着助手变。
- */
+// Freeze the route until the user chooses another model.
 fun Conversation.bindConfig(settings: Settings): Conversation {
     val model = settings.getChatModelOf(this)
     val builtInSearch = model != null && BuiltInTools.Search in model.tools
-    val config = config
-    if (config != null) {
-        if (model == null || model.id == config.chatModelId) return this
-        return copy(config = config.copy(chatModelId = model.id, builtInSearch = builtInSearch))
-    }
+    if (config != null) return this
     val assistant = settings.getAssistantOf(this)
     return copy(
         config = assistant.toConversationConfig().copy(chatModelId = model?.id, builtInSearch = builtInSearch),

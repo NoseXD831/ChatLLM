@@ -475,6 +475,9 @@ private fun ShellExitStatus(content: JsonElement, style: androidx.compose.ui.tex
     Text(
         text = when {
             timedOut -> stringResource(R.string.tool_ui_shell_timeout)
+            exitCode == 127 -> stringResource(R.string.terminal_missing)
+            exitCode == 126 -> stringResource(R.string.terminal_forbidden)
+            exitCode == 0 -> stringResource(R.string.terminal_ok)
             else -> stringResource(R.string.tool_ui_shell_exit, exitCode?.toString() ?: "?")
         },
         style = style,

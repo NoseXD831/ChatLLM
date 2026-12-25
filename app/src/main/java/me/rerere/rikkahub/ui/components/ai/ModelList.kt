@@ -548,7 +548,7 @@ private fun ColumnScope.ModelList(
         }
 
         if (favoriteModels.isNotEmpty()) {
-            stickyHeader {
+            item(key = "header:favorites") {
                 Text(
                     text = stringResource(R.string.model_list_favorite),
                     style = MaterialTheme.typography.labelMedium,
@@ -625,7 +625,7 @@ private fun ColumnScope.ModelList(
 
         providers.fastForEach { providerSetting ->
             val collapsed = isCollapsed(providerSetting)
-            stickyHeader(key = "header:${providerSetting.id}") {
+            item(key = "header:${providerSetting.id}") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

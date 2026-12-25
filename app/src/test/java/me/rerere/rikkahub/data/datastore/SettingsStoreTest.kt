@@ -33,7 +33,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
-class SettingsStoreTest {
+class SettingsStoreTest : me.rerere.rikkahub.data.SettingsJvmTest() {
     @get:Rule
     val temp = TemporaryFolder()
 

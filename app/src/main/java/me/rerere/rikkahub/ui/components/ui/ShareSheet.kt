@@ -1,6 +1,10 @@
 package me.rerere.rikkahub.ui.components.ui
 
 import android.content.Intent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import me.rerere.rikkahub.R
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +42,9 @@ fun ShareSheet(
 ) {
     val context = LocalContext.current
     if (state.isShow) {
+        val shareValue = remember(state.currentProvider) {
+            state.currentProvider?.publicConfiguration()?.encodeForShare().orEmpty()
+        }
         ModalBottomSheet(
             onDismissRequest = {
                 state.dismiss()
@@ -55,7 +62,7 @@ fun ShareSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("共享你的LLM模型", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.share_provider_title), style = MaterialTheme.typography.titleLarge)
 
                     IconButton(
                         onClick = {
@@ -63,7 +70,7 @@ fun ShareSheet(
                             intent.type = "text/plain"
                             intent.putExtra(
                                 Intent.EXTRA_TEXT,
-                                state.currentProvider?.encodeForShare() ?: ""
+                                shareValue
                             )
                             try {
                                 context.startActivity(Intent.createChooser(intent, null))
@@ -76,8 +83,9 @@ fun ShareSheet(
                     }
                 }
 
+                Text(stringResource(R.string.share_provider_detail))
                 QRCode(
-                    value = state.currentProvider?.encodeForShare() ?: "",
+                    value = shareValue,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .fillMaxWidth()
@@ -85,6 +93,20 @@ fun ShareSheet(
                 )
             }
         }
+    }
+}
+
+// Only explicitly public fields belong in a QR code or Android share intent.
+// Keep the v1 decoder compatible with existing exports.
+internal fun ProviderSetting.publicConfiguration(): ProviderSetting {
+    fun endpoint(url: String) = url.toHttpUrlOrNull()?.newBuilder()?.username("")?.password("")
+        ?.query(null)?.fragment(null)?.build()?.toString().orEmpty()
+    return when (this) {
+        is ProviderSetting.OpenAI -> ProviderSetting.OpenAI(name = name, baseUrl = endpoint(baseUrl),
+            useResponseApi = useResponseApi)
+        is ProviderSetting.Google -> ProviderSetting.Google(name = name, baseUrl = endpoint(baseUrl))
+        is ProviderSetting.Claude -> ProviderSetting.Claude(name = name, baseUrl = endpoint(baseUrl))
+        is ProviderSetting.Account -> error("Account providers cannot be shared")
     }
 }
 
@@ -136,5 +158,5 @@ class ShareSheetState {
 
 @Composable
 fun rememberShareSheetState(): ShareSheetState {
-    return ShareSheetState()
+    return remember { ShareSheetState() }
 }

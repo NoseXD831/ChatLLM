@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.data.ai.tools
 
+private val credential = Regex("""(?i)-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:bearer\s+|sk-|gh[pousr]_|github_pat_|hf_)[A-Za-z0-9_.-]{8,}|(?:password|contraseña|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*\S+""")
 private val chineseIdRegex =
     Regex("""(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)""")
 private val paymentCardRegex = Regex("""(?<![\d-])\d(?:[ -]?\d){14,18}(?![\d-])""")
@@ -11,6 +12,7 @@ private val ssnRegex = Regex("""(?<![\d-])(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!
  * @return 命中时返回内容类别的描述，否则返回 null
  */
 internal fun findForbiddenMemoryContent(text: String): String? = when {
+    credential.containsMatchIn(text) -> "a credential"
     chineseIdRegex.findAll(text).any { isValidChineseId(it.value) } -> "an ID number"
     ssnRegex.containsMatchIn(text) -> "a social security number"
     paymentCardRegex.findAll(text).any { isLuhnValid(it.value.filter(Char::isDigit)) } -> "a bank card number"

@@ -32,8 +32,8 @@ android {
         buildConfigField("boolean", "HAS_FIREBASE_CONFIG", hasFirebaseConfig.toString())
         minSdk = 26
         targetSdk = 37
-        versionCode = 202
-        versionName = "3.4.0"
+        versionCode = 203
+        versionName = "3.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,7 +81,9 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Produce an unsigned release for verification when the publisher has not supplied a key.
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+            isDebuggable = false
             optimization {
                 enable = true
             }

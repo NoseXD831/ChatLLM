@@ -30,8 +30,6 @@ internal const val MCP_OAUTH_CALLBACK_PORT = 52_134
 internal const val MCP_OAUTH_CALLBACK_PATH = "/oauth/callback"
 internal const val MCP_OAUTH_REDIRECT_URI =
     "http://localhost:$MCP_OAUTH_CALLBACK_PORT$MCP_OAUTH_CALLBACK_PATH"
-// 托管在 GitHub Pages 上的 Client ID Metadata Document，其 redirect_uris 必须与 MCP_OAUTH_REDIRECT_URI 一致
-internal const val MCP_OAUTH_CLIENT_METADATA_URL = "https://rikkahub.github.io/oauth/client.json"
 private val OAUTH_CALLBACK_TIMEOUT = 5.minutes
 
 /**
@@ -60,7 +58,7 @@ internal class McpOAuthCoordinator(
             updateStatus(config.id, McpStatus.Authorizing)
             try {
                 if (isGitHubMcp(config.serverUrl)) authorizeGitHub(config, clientId, scope)
-                else authorize(config, context.applicationContext)
+                else authorize(config, context.applicationContext, clientId.trim())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -70,6 +68,14 @@ internal class McpOAuthCoordinator(
                     e is OAuthHttpClient.DeviceAuthorizationException && e.error == "expired_token" -> R.string.device_expired
                     e is OAuthHttpClient.DeviceAuthorizationException && e.error == "access_denied" -> R.string.device_denied
                     e is java.net.UnknownHostException || e is java.net.SocketTimeoutException -> R.string.auth_network
+                    e is OAuthHttpClient.DeviceAuthorizationException && e.error == "device_flow_disabled" -> R.string.auth_device_disabled
+                    e is OAuthHttpClient.DeviceAuthorizationException && e.error == "incorrect_client_credentials" -> R.string.auth_identifier
+                    e.message == "OAuth timeout" -> R.string.auth_timed_out
+                    e.message == "S256 PKCE unavailable" -> R.string.auth_pkce
+                    e.message == "Invalid client" -> R.string.auth_identifier
+                    e.message == "GitHub issuer" -> R.string.auth_identity
+                    e.message == "GitHub scope" -> R.string.auth_scope_invalid
+                    e.message == "No protected resource metadata" -> R.string.auth_discovery
                     isGitHubMcp(config.serverUrl) -> R.string.github_auth_failed
                     e.message == "Dynamic registration unsupported and no client ID configured" -> R.string.auth_registration
                     e.message == "No authorization server metadata" -> R.string.auth_discovery
@@ -171,10 +177,10 @@ internal class McpOAuthCoordinator(
         require(githubClientIdValid(clientId))
         require(config.commonOptions.headers.none { it.first.equals("Authorization", true) })
         val resource = discoveryClient.discoverProtectedResource(GITHUB_RESOURCE)
-        require(resource.resource == GITHUB_RESOURCE && GITHUB_ISSUER in resource.authorizationServers)
-        require(scope.isBlank() || scope.split(" ").all { it in resource.scopesSupported.orEmpty() })
+        require(resource.resource?.let(::isGitHubMcp) == true && GITHUB_ISSUER in resource.authorizationServers) { "GitHub issuer" }
+        require(scope.isBlank() || scope.split(" ").all { it in resource.scopesSupported.orEmpty() }) { "GitHub scope" }
         val metadata = discoveryClient.discoverAuthorizationServer(GITHUB_ISSUER)
-        require(verifiedGitHubEndpoints(metadata))
+        require(verifiedGitHubEndpoints(metadata)) { "GitHub issuer" }
         val challenge = oauthClient.requestDeviceAuthorization(
             OAuthHttpClient.DeviceAuthorizationRequest(requireNotNull(metadata.deviceEndpoint), clientId, scope)
         )
@@ -195,7 +201,7 @@ internal class McpOAuthCoordinator(
         ))
     }
 
-    private suspend fun authorize(config: McpServerConfig, context: Context) = withContext(Dispatchers.IO) {
+    private suspend fun authorize(config: McpServerConfig, context: Context, supplied: String) = withContext(Dispatchers.IO) {
         val serverUrl = config.serverUrl
         require(serverUrl.isNotBlank()) { "Missing server URL" }
 
@@ -234,11 +240,14 @@ internal class McpOAuthCoordinator(
                 existing.registrationEndpoint == metadata.registrationEndpoint && !existing.clientId.isNullOrBlank()
             var clientId = existing?.clientId.takeIf { canReuseClient }
             var clientSecret = existing?.clientSecret.takeIf { canReuseClient }
-            if (clientId.isNullOrBlank() && metadata.registrationEndpoint == null &&
-                metadata.clientIdMetadataDocumentSupported
-            ) {
-                // 无动态注册端点时，使用 Client ID Metadata Document（URL 即 client_id）
-                clientId = MCP_OAUTH_CLIENT_METADATA_URL
+            if (clientId?.startsWith("https://") == true && supplied.isEmpty()) {
+                // A URL identity must be explicitly supplied for this client, never inherited.
+                clientId = null
+                clientSecret = null
+            }
+            if (supplied.isNotEmpty()) {
+                require(validPublicClient(supplied, metadata.clientIdMetadataDocumentSupported)) { "Invalid client" }
+                clientId = supplied
                 clientSecret = null
             }
             if (clientId.isNullOrBlank()) {
@@ -259,7 +268,7 @@ internal class McpOAuthCoordinator(
 
             persistOAuthState(
                 config,
-                (existing ?: McpOAuthState()).copy(
+                McpOAuthState(
                     enabled = true,
                     clientId = clientId,
                     clientSecret = clientSecret,

@@ -25,12 +25,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import me.rerere.ai.provider.*
 import me.rerere.rikkahub.R
-import okhttp3.OkHttpClient
-import okhttp3.Request
-
-private class AccessDenied : Exception()
-
-private val liteClient by lazy { OkHttpClient.Builder().followSslRedirects(false).build() }
+import androidx.work.WorkManager
+import androidx.work.WorkInfo
+import me.rerere.rikkahub.service.LiteDownload
+import me.rerere.rikkahub.service.withLocalModels
 
 @Composable
 internal fun LiteControl(vm: SettingVM, query: String) {
@@ -40,41 +38,45 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     val scope = rememberCoroutineScope()
     val status by LiteRuntime.status.collectAsState()
     var catalog by remember { mutableStateOf(emptyList<LiteWeights>()) }
-    var gpu by remember { mutableStateOf(LiteRuntime.gpuEnabled(context)) }
+    var gpu by remember(status) { mutableStateOf(LiteRuntime.gpuEnabled(context)) }
+    var automatic by remember(status) { mutableStateOf(prefs.getBoolean("auto", false)) }
+    var minutes by remember { mutableIntStateOf(LiteRuntime.minutes(context)) }
+    var cap by remember { mutableIntStateOf(LiteRuntime.cap(context)) }
+    var metrics by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    LaunchedEffect(context) {
+        while (isActive) {
+            val info = android.app.ActivityManager.MemoryInfo()
+            context.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(info)
+            val battery = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            metrics = info.availMem / 1048576 to (temp?.takeIf { it != Int.MIN_VALUE }?.let { "${it / 10f} °C" } ?: "—")
+            delay(5000)
+        }
+    }
     var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var call by remember { mutableStateOf<okhttp3.Call?>(null) }
-    DisposableEffect(Unit) { onDispose { call?.cancel() } }
+    val downloads by remember { WorkManager.getInstance(context).getWorkInfosByTagFlow(LiteDownload.TAG) }
+        .collectAsState(emptyList())
+    val activeTransfer = downloads.firstOrNull { !it.state.isFinished }
+    var partial by remember { mutableStateOf(emptyMap<String, Long>()) }
     var deleting by remember { mutableStateOf<LiteWeights?>(null) }
     var restricted by remember { mutableStateOf<LiteWeights?>(null) }
     var copied by remember { mutableLongStateOf(0L) }
     var importing by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf<LiteWeights?>(null) }
+    val downloading = LiteWeights.entries.firstOrNull { activeTransfer?.tags?.contains(it.sha) == true }
     fun importKey(item: LiteWeights) = if (item == LiteWeights.QWEN_SMALL) "import" else "import-${item.sha}"
-    var progress by remember { mutableIntStateOf(0) }
+
     var failure by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf<Job?>(null) }
 
-    val busy = job != null || status.running || status.loading
+    val busy = activeTransfer != null || job != null || status.running || status.loading
 
     suspend fun syncModels() {
         val available = withContext(Dispatchers.IO) { LiteWeights.all(dir).filter { it.installed(dir) } }
         catalog = available
-        vm.updateSettings { settings ->
-            val old = settings.providers.find { it.id == liteId }
-            val models = available.map { entry ->
-                old?.models?.firstOrNull { it.modelId == entry.id }?.copy(abilities=entry.abilities)
-                    ?: entry.model()
-            }
-            val providers = settings.providers
-            when {
-                models.isEmpty() -> settings.copy(providers=providers.filterNot { it.id == liteId })
-                old == null -> settings.copy(providers=providers + ProviderSetting.OpenAI(
-                    id=liteId, name="LiteRT-LM", baseUrl="http://127.0.0.1", models=models))
-                else -> settings.copy(providers=providers.map { if (it.id == liteId) it.copyProvider(models=models) else it })
-            }
-        }
+        partial = withContext(Dispatchers.IO) { LiteWeights.entries.associate { it.sha to LiteDownload.partial(context, it).length() } }
+        vm.updateSettings { it.withLocalModels(available) }
     }
-    LaunchedEffect(Unit) { syncModels() }
+    LaunchedEffect(downloads.map { it.id to it.state }) { syncModels() }
 
     fun work(action: suspend () -> Unit) {
         failure = 0
@@ -83,8 +85,6 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 action()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: AccessDenied) {
-                failure = R.string.lite_denied
             } catch (_: IllegalArgumentException) {
                 failure = R.string.lite_incompatible
             } catch (_: Exception) {
@@ -93,9 +93,7 @@ internal fun LiteControl(vm: SettingVM, query: String) {
             } catch (_: LinkageError) {
                 failure = R.string.lite_failed
             } finally {
-                call = null
                 job = null
-                downloading = null
                 importing = false
             }
         }
@@ -107,26 +105,7 @@ internal fun LiteControl(vm: SettingVM, query: String) {
             restricted = item
             return
         }
-        work {
-            downloading = item
-            progress = 0
-            val request = Request.Builder().url(item.url).build()
-            check(request.url.isHttps && request.url.host == "huggingface.co")
-            // OkHttp removes Authorization on redirects to other hosts.
-            val transfer = liteClient.newCall(if (item.gated) {
-                request.newBuilder().header("Authorization", "Bearer $token").build()
-            } else request)
-            call = transfer
-            withContext(Dispatchers.IO) {
-                transfer.execute().use { response ->
-                    if (item.gated && response.code in listOf(401, 403)) throw AccessDenied()
-                    check(response.isSuccessful)
-                    item.install(dir, response.body.byteStream()) { ensureActive(); progress = it }
-                }
-                prefs.edit().putBoolean(importKey(item), false).apply()
-            }
-            syncModels()
-        }
+        LiteDownload.start(context, item, token)
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -181,12 +160,34 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     Text("LiteRT-LM", style=MaterialTheme.typography.titleLarge)
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         listOf(false, true).forEach { useGpu ->
-            FilterChip(selected=gpu == useGpu, enabled=!busy, onClick={
-                if (gpu != useGpu) work {
+            FilterChip(selected=!automatic && gpu == useGpu, enabled=!busy, onClick={
+                if (automatic || gpu != useGpu) work {
                     LiteRuntime.selectGpu(context, useGpu)
+                    automatic = false
                     gpu = useGpu
                 }
             }, label={ Text(if (useGpu) "GPU" else "CPU") })
+        }
+    }
+    if (automatic) Text(stringResource(R.string.local_auto))
+    if (status.recovered) Text(stringResource(R.string.local_recover))
+    metrics?.let { Text(stringResource(R.string.local_metrics, it.first, it.second), style=MaterialTheme.typography.bodySmall) }
+    Text(stringResource(R.string.local_idle))
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf(1, 2, 5, 10).forEach { value ->
+            FilterChip(selected=minutes == value, enabled=!busy, onClick={ work {
+                LiteRuntime.setMinutes(context, value)
+                minutes = value
+            } }, label={ Text("$value min") })
+        }
+    }
+    Text(stringResource(R.string.local_cap))
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        listOf(0, 128, 384, 768).forEach { value ->
+            FilterChip(selected=cap == value, enabled=!busy, onClick={
+                LiteRuntime.setCap(context, value)
+                cap = value
+            }, label={ Text(if (value == 0) stringResource(R.string.local_auto) else value.toString()) })
         }
     }
     Text(stringResource(R.string.lite_backend), style=MaterialTheme.typography.bodySmall)
@@ -203,11 +204,13 @@ internal fun LiteControl(vm: SettingVM, query: String) {
         TextButton(onClick={ job?.cancel() }) { Text(stringResource(android.R.string.cancel)) }
     }
     if (failure != 0) Text(stringResource(failure), color=MaterialTheme.colorScheme.error)
+    Text(stringResource(R.string.local_downloads), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.local_background), style = MaterialTheme.typography.bodySmall)
     val shown = (catalog.filter { it.custom } + LiteWeights.entries).filter { item ->
         query.split(' ').all { "${item.label} LiteRT-LM".contains(it, ignoreCase=true) } || downloading == item
     }
     if (shown.isEmpty()) Text(stringResource(R.string.lite_no_match))
-    shown.forEach { weight ->
+    shown.sortedByDescending { it == downloading || (partial[it.sha] ?: 0) > 0 }.forEach { weight ->
         val installed = weight in catalog
         val active = status.weight == weight
         val ready = active && status.ready
@@ -244,9 +247,32 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                     Icon(HugeIcons.Download01, contentDescription=stringResource(R.string.lite_download))
                 }
             }
-            if (downloading == weight) {
-                LinearProgressIndicator(progress={ progress/100f }, modifier=Modifier.fillMaxWidth())
-                TextButton(onClick={ job?.cancel(); call?.cancel() }) { Text("$progress% · " + stringResource(android.R.string.cancel)) }
+            val bytes = partial[weight.sha] ?: 0L
+            val failureInfo = downloads.firstOrNull { weight.sha in it.tags && it.state == WorkInfo.State.FAILED }
+            if (downloading == weight && activeTransfer != null) {
+                val percent = activeTransfer.progress.getInt("percent", (100 * bytes / weight.bytes).toInt())
+                LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        activeTransfer.state != WorkInfo.State.RUNNING -> stringResource(R.string.local_wait)
+                        percent == 100 -> stringResource(R.string.local_verify)
+                        else -> "$percent%"
+                    }, Modifier.weight(1f))
+                    TextButton(onClick = { LiteDownload.pause(context, weight) }) { Text(stringResource(R.string.local_pause)) }
+                }
+            } else if (!installed) {
+                if (failureInfo != null) Text(
+                    stringResource(if (failureInfo.outputData.getBoolean("denied", false)) R.string.lite_denied else R.string.lite_failed),
+                    Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.error)
+                if (bytes > 0) FlowRow(Modifier.padding(horizontal = 8.dp)) {
+                    TextButton(enabled = !busy, onClick = { download(weight) }) {
+                        Text("${100 * bytes / weight.bytes}% · " + stringResource(R.string.local_resume))
+                    }
+                    TextButton(enabled = !busy, onClick = { work {
+                        LiteDownload.discard(context, weight)
+                        syncModels()
+                    } }) { Text(stringResource(R.string.local_discard)) }
+                }
             }
             if (expanded) Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(when (weight.thinking) {
@@ -273,6 +299,15 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                     Button(onClick={ work {
                         if (ready) LiteRuntime.unload(context, weight) else LiteRuntime.load(context, weight)
                     } }) { Text(stringResource(if (ready) R.string.lite_unload else R.string.lite_load)) }
+                    OutlinedButton(onClick={ work { LiteRuntime.calibrate(context, weight) } }) {
+                        Text(stringResource(R.string.local_bench))
+                    }
+                    Text(stringResource(R.string.local_bench_note), style=MaterialTheme.typography.bodySmall)
+                    if (prefs.contains("cpu-${weight.sha}")) {
+                        val cpuMs = prefs.getLong("cpu-${weight.sha}", 0)
+                        val gpuMs = prefs.getLong("gpu-${weight.sha}", -1)
+                        Text("CPU $cpuMs ms · " + if (gpuMs < 0) stringResource(R.string.local_bench_unavailable) else "GPU $gpuMs ms")
+                    }
                     TextButton(onClick={ deleting=weight }) { Text(stringResource(R.string.lite_remove)) }
                 }
                 if (active) status.failure?.let { Text(it, color=MaterialTheme.colorScheme.error) }

@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.data.ai
 
 import android.content.Context
+import me.rerere.rikkahub.data.model.getChatModelOf
+import me.rerere.ai.provider.liteId
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -21,6 +23,12 @@ class ConversationMetaGenerator(
 ) {
     /** 快速模型或它的提供商找不到时抛出异常，提示用户检查设置 */
     suspend fun generateTitle(settings: Settings, conversation: Conversation): String {
+        if (settings.keepMetadataOnDevice(conversation)) {
+            return conversation.currentMessages.firstOrNull { it.role == me.rerere.ai.core.MessageRole.USER }
+                ?.parts?.filterIsInstance<me.rerere.ai.ui.UIMessagePart.Text>()?.firstOrNull()?.text
+                ?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()?.take(56)
+                ?: context.getString(R.string.chat_page_new_chat)
+        }
         val model = settings.findModelById(settings.fastModelId)
             ?: throw IllegalStateException(context.getString(R.string.error_fast_model_not_found))
         val provider = model.findProvider(settings.providers)
@@ -39,6 +47,7 @@ class ConversationMetaGenerator(
 
     /** 没有配置快速模型时返回 null */
     suspend fun generateSuggestions(settings: Settings, conversation: Conversation): List<String>? {
+        if (settings.keepMetadataOnDevice(conversation)) return null
         val model = settings.findModelById(settings.fastModelId) ?: return null
         val provider = model.findProvider(settings.providers) ?: return null
         return generate(
@@ -83,4 +92,9 @@ class ConversationMetaGenerator(
         )
         return result.message.toText()
     }
+}
+
+internal fun Settings.keepMetadataOnDevice(chat: Conversation): Boolean {
+    val route = getChatModelOf(chat)?.findProvider(providers) ?: return true
+    return route.id == liteId && findModelById(fastModelId)?.findProvider(providers)?.id != liteId
 }

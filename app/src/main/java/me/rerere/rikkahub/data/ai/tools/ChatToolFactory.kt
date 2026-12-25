@@ -122,6 +122,9 @@ class ChatToolFactory(
                 check(live != null && live.permits(tool.name)) { "Tool permission revoked" }
                 check(live.effectivePermission == assistant.effectivePermission) { "Task permissions changed" }
                 check(live.workspaceId == assistant.workspaceId) { "Workspace changed" }
+                if (tool.name.startsWith("memory_")) {
+                    check(live.enableMemory && live.memoryId == assistant.memoryId) { "Memory permission changed" }
+                }
                 tool.execute(args)
             })
         }

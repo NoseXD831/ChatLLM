@@ -53,6 +53,7 @@ fun WorkspaceFileEditorPage(
 ) {
     val repository = koinInject<WorkspaceRepository>()
     val toaster = LocalToaster.current
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val editable = area == WorkspaceStorageArea.FILES
     val fileName = path.substringAfterLast('/').ifBlank { path }
@@ -76,7 +77,7 @@ fun WorkspaceFileEditorPage(
             textState.setTextAndPlaceCursorAtEnd(content)
             loading = false
         }.onFailure {
-            loadError = it.message ?: "读取文件失败"
+            loadError = it.message ?: appContext.getString(me.rerere.rikkahub.R.string.file_read_failed_local)
             loading = false
         }
     }
@@ -112,9 +113,9 @@ fun WorkspaceFileEditorPage(
                                             overwrite = true,
                                         )
                                     }.onSuccess {
-                                        toaster.show("已保存", type = ToastType.Success)
+                                        toaster.show(appContext.getString(me.rerere.rikkahub.R.string.file_saved_local), type = ToastType.Success)
                                     }.onFailure {
-                                        toaster.show(it.message ?: "保存失败", type = ToastType.Error)
+                                        toaster.show(it.message ?: appContext.getString(me.rerere.rikkahub.R.string.file_save_failed_local), type = ToastType.Error)
                                     }
                                     saving = false
                                 }

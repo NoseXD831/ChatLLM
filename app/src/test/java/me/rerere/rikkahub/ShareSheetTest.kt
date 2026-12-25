@@ -5,12 +5,24 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.provider.QuotaQuery
 import me.rerere.rikkahub.ui.components.ui.decodeProviderSetting
 import me.rerere.rikkahub.ui.components.ui.encodeForShare
+import me.rerere.rikkahub.ui.components.ui.publicConfiguration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.uuid.Uuid
 
 class ShareSheetTest {
+    @Test
+    fun publicQrOmitsCredentials() {
+        val original = ProviderSetting.Google(apiKey = "secret", privateKey = "private",
+            baseUrl = "https://user:pass@example.org/v1?key=secret#test")
+        val imported = decodeProviderSetting(original.publicConfiguration().encodeForShare()) as ProviderSetting.Google
+        assertEquals("https://example.org/v1", imported.baseUrl)
+        assertEquals("", imported.apiKey)
+        assertEquals("", imported.privateKey)
+        assertEquals("secret", original.apiKey)
+    }
+
     @Test
     fun `share round trip should restore OpenAI settings without models`() {
         val originalId = Uuid.random()
