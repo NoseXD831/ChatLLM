@@ -2,9 +2,9 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar modelos de texto y visión en el teléfono.
 
-**[Descargar APK 3.4.2 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.2-arm64.apk)**
+**[Descargar APK 3.4.3 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.3-arm64.apk)**
 
-[Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.0](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)
+[Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.2](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.2-arm64.apk)
 
 El APK de prueba requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
@@ -18,14 +18,15 @@ La primera foto puede tardar más mientras se inicia el componente visual. El ch
 
 Las peticiones directas de hasta 1000 cifras de π se calculan localmente. «40 cifras» incluye el 3 inicial y «40 decimales» empieza a contar después del punto. ChatLLM también detecta listas que repiten la misma línea cambiando solo el índice.
 
-## Instalación de la versión 3.4.2
+## Instalación de la versión 3.4.3
 
 El APK 3.4.1 para descarga directa incluyó el servicio de accesibilidad para controlar otras apps. Google lo identifica como uno de los posibles motivos del [bloqueo de instalaciones desde Internet](https://developers.google.com/android/play-protect/warning-dev-guidance?hl=es-419).
 
-La descarga 3.4.2 usa el perfil de compilación `playRelease`. No incluye ese servicio, acceso a todos los archivos ni solicitud directa de excepción de batería. Usa el selector de Android para importar archivos. Esta variante tampoco comprueba actualizaciones de GitHub desde la app. Las actualizaciones de prueba se descargan desde el enlace superior.
+La descarga 3.4.3 usa el perfil de compilación `playRelease`. No incluye ese servicio, acceso a todos los archivos ni solicitud directa de excepción de batería. Usa el selector de Android para importar archivos. Esta variante tampoco comprueba actualizaciones de GitHub desde la app. Las actualizaciones de prueba se descargan desde el enlace superior.
 
-Para actualizar, conserva la instalación anterior y mantén Play Protect activado. El APK de prueba ARM64 (código 204) conserva el identificador y certificado de los APK de prueba 3.4.0 y 3.4.1 verificados. Si Android bloquea la actualización, detente y comunica la versión del sistema y el aviso exacto en GitHub sin incluir datos privados. No desinstales la app para resolverlo.
+Para actualizar, conserva la instalación anterior y mantén Play Protect activado. El APK de prueba ARM64 (código 205) conserva el identificador y certificado de los APK de prueba 3.4.1 y 3.4.2 verificados. Si Android bloquea la actualización, detente y comunica la versión del sistema y el aviso exacto en GitHub sin incluir datos privados. No desinstales la app para resolverlo.
 
+- SHA-256 del APK de prueba 3.4.3 · `f3c65b7d8a8f83b40e80c94833d67fb3d98ee3443a1bd118fef353564001bc0f`
 - SHA-256 del APK de prueba 3.4.2 · `0d845e6c2091eaecb5453a804bcda289895491dddd9c3e198706bf06e6c551a0`
 - Validado con `python3 tools/audit/direct_apk.py ruta/al/archivo.apk` y las herramientas del SDK de Android. El control revisa el manifiesto final, la firma y la alineación. No sustituye el análisis de Play Protect ni las pruebas en el teléfono.
 - Se compiló para ARM64 con la firma de prueba anterior y el sufijo de paquete `.debug`, sin depuración, sin optimización R8 ni lint de publicación y con los recursos web existentes. Es un APK de prueba distribuido por GitHub.
