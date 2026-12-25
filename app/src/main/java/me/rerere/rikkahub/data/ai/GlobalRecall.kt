@@ -103,7 +103,7 @@ internal class GlobalRecall(private val sql: RecallSql) {
             if (message.isSynthetic || message.isAutomatedTask || message.isContextCheckpoint) continue
             val reply = message.id in eligibleReplies
             if (!reply && message.role != MessageRole.USER) continue
-            // Only text, never reasoning, tool arguments, files or command output.
+            // Index visible text only. Tool inputs, outputs and reasoning stay out of recall.
             val body = link.replace(message.plain(), "[link]")
             if (sensitive.containsMatchIn(body)) continue
             val plain = fenced.replace(body, " ")
@@ -123,8 +123,14 @@ internal class GlobalRecall(private val sql: RecallSql) {
                 if (keys.isEmpty()) continue
                 if ("app" in keys || "project" in keys) keys.add("project")
                 keys.add(kind)
-                sql.execute("INSERT INTO recall_fact VALUES(?,?,?,?,?)", keys.distinct().joinToString(" "),
-                    chat, message.id.toString(), message.createdAt.toString(), quote)
+                sql.execute(
+                    "INSERT INTO recall_fact VALUES(?,?,?,?,?)",
+                    keys.distinct().joinToString(" "),
+                    chat,
+                    message.id.toString(),
+                    message.createdAt.toString(),
+                    quote
+                )
             }
         }
     }
@@ -137,7 +143,7 @@ internal class GlobalRecall(private val sql: RecallSql) {
         val prior = terms(recent.drop(1).joinToString { it.plain().takeLast(800) })
         val keys = if (direct.isEmpty() && !explicit) prior.take(8) else direct
         if (keys.isEmpty() && !explicit) return ""
-        // A numbered title is a source hint, never an assumed database ID.
+        // “Chat 3” refers to a title, not a row ID.
         val title = namedChat.find(query)?.groupValues?.get(1)?.let { "chat $it" }
         val source = title?.let {
             sql.rows("SELECT id FROM ConversationEntity WHERE lower(trim(title))=? AND id<>?", it, chat)
@@ -177,8 +183,7 @@ internal class GlobalRecall(private val sql: RecallSql) {
             val latest = search(emptyList()).firstOrNull()?.first() ?: return ""
             search(emptyList(), latest).take(6)
         } else matches
-        // Expand through distinctive co-occurrences learned from this profile.
-        // Require independent evidence before following a concept into another chat.
+        // Expand the query only with terms shared by at least two distinct excerpts.
         val related = candidates.distinctBy { it[3] }.flatMap { it[4].split(' ') }
             .filter { it !in keys && it !in concepts.values && it !in setOf("userquote", "userquestion", "assistantquote") }
             .groupingBy { it }.eachCount().filterValues { it >= 2 }
@@ -210,13 +215,21 @@ internal class GlobalRecall(private val sql: RecallSql) {
                     else -> "user_statement"
                 }
                 val label = row[5].take(100).takeUnless { sensitive.containsMatchIn(it) }.orEmpty()
-                JsonObject(mapOf("chat" to row[0], "message" to row[1], "date" to row[2],
-                    "quote" to row[3], "source" to kind, "title" to label).mapValues { JsonPrimitive(it.value) }).toString()
+                JsonObject(
+                    mapOf(
+                        "chat" to row[0],
+                        "message" to row[1],
+                        "date" to row[2],
+                        "quote" to row[3],
+                        "source" to kind,
+                        "title" to label
+                    ).mapValues { JsonPrimitive(it.value) }
+                ).toString()
             }
     }
 }
 
-// Attach after template processing, only to the outbound copy, never as system instructions.
+// Attach excerpts to the outgoing user message after template expansion.
 internal fun List<UIMessage>.withRecall(context: String): List<UIMessage> {
     if (context.isBlank()) return this
     val index = indexOfLast { it.role == MessageRole.USER && !it.isSynthetic }

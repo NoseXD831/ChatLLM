@@ -24,11 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Unit tests for ChatCompletionsAPI message building logic.
- * Tests the conversion from UIMessage list to OpenAI API format,
- * specifically focusing on multi-round reasoning/tool scenarios.
- */
 class ChatCompletionsRequestMessageTest {
 
     private lateinit var api: ChatCompletionsAPI
@@ -38,7 +33,6 @@ class ChatCompletionsRequestMessageTest {
         api = ChatCompletionsAPI(OkHttpClient(), KeyRoulette.default())
     }
 
-    // Helper to invoke private buildMessages method via reflection
     private fun invokeBuildMessages(
         messages: List<UIMessage>,
         includeHistoryReasoning: Boolean = true,
@@ -72,8 +66,6 @@ class ChatCompletionsRequestMessageTest {
 
     @Test
     fun `multi-round reasoning and tool calls should be correctly ordered`() {
-        // Scenario: Assistant message with multiple rounds of reasoning and tool calls
-        // [Reasoning1, Text1, Tool1(executed), Reasoning2, Text2, Tool2(executed), Text3]
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -94,21 +86,11 @@ class ChatCompletionsRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Result should contain:
-        // 1. User message
-        // 2. Assistant message with reasoning_content, content, and tool_calls for search
-        // 3. Tool result for search
-        // 4. Assistant message with reasoning_content, content, and tool_calls for calculate
-        // 5. Tool result for calculate
-        // 6. Assistant message with final text
-
         assertTrue("Should have at least 6 messages", result.size >= 6)
 
-        // Verify user message
         val userMsg = result[0].jsonObject
         assertEquals("user", userMsg["role"]?.jsonPrimitive?.content)
 
-        // Verify first assistant message (with first tool call)
         val assistant1 = result[1].jsonObject
         assertEquals("assistant", assistant1["role"]?.jsonPrimitive?.content)
         assertTrue("First assistant message should have tool_calls", assistant1.containsKey("tool_calls"))
@@ -119,12 +101,10 @@ class ChatCompletionsRequestMessageTest {
             toolCalls1?.get(0)?.jsonObject?.get("function")?.jsonObject?.get("name")?.jsonPrimitive?.content
         )
 
-        // Verify first tool result
         val toolResult1 = result[2].jsonObject
         assertEquals("tool", toolResult1["role"]?.jsonPrimitive?.content)
         assertEquals("call_1", toolResult1["tool_call_id"]?.jsonPrimitive?.content)
 
-        // Verify second assistant message (with second tool call)
         val assistant2 = result[3].jsonObject
         assertEquals("assistant", assistant2["role"]?.jsonPrimitive?.content)
         assertTrue("Second assistant message should have tool_calls", assistant2.containsKey("tool_calls"))
@@ -135,12 +115,10 @@ class ChatCompletionsRequestMessageTest {
             toolCalls2?.get(0)?.jsonObject?.get("function")?.jsonObject?.get("name")?.jsonPrimitive?.content
         )
 
-        // Verify second tool result
         val toolResult2 = result[4].jsonObject
         assertEquals("tool", toolResult2["role"]?.jsonPrimitive?.content)
         assertEquals("call_2", toolResult2["tool_call_id"]?.jsonPrimitive?.content)
 
-        // Verify final assistant message
         val assistant3 = result[5].jsonObject
         assertEquals("assistant", assistant3["role"]?.jsonPrimitive?.content)
         val content = assistant3["content"]
@@ -154,7 +132,6 @@ class ChatCompletionsRequestMessageTest {
 
     @Test
     fun `parallel tool calls should be grouped together`() {
-        // Scenario: Multiple tools called in parallel
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -173,7 +150,6 @@ class ChatCompletionsRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Verify parallel tools are in same assistant message
         var foundAssistantWithMultipleTools = false
         for (element in result) {
             val msg = element.jsonObject
@@ -181,7 +157,6 @@ class ChatCompletionsRequestMessageTest {
                 val toolCalls = msg["tool_calls"]?.jsonArray
                 if (toolCalls != null && toolCalls.size == 3) {
                     foundAssistantWithMultipleTools = true
-                    // Verify all three tool calls are present
                     val toolNames = toolCalls.map {
                         it.jsonObject["function"]?.jsonObject?.get("name")?.jsonPrimitive?.content
                     }
@@ -194,7 +169,6 @@ class ChatCompletionsRequestMessageTest {
         }
         assertTrue("Should have assistant message with 3 parallel tool calls", foundAssistantWithMultipleTools)
 
-        // Verify 3 separate tool result messages
         val toolResults = result.filter {
             it.jsonObject["role"]?.jsonPrimitive?.content == "tool"
         }
@@ -266,7 +240,6 @@ class ChatCompletionsRequestMessageTest {
 
     @Test
     fun `tool_call followed by tool result should maintain correct order`() {
-        // Verify the pattern: assistant (with tool_calls) -> tool (result)
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -282,7 +255,6 @@ class ChatCompletionsRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find the assistant message with tool_calls
         var assistantIndex = -1
         for (i in result.indices) {
             val msg = result[i].jsonObject
@@ -294,7 +266,6 @@ class ChatCompletionsRequestMessageTest {
 
         assertTrue("Should find assistant with tool_calls", assistantIndex >= 0)
 
-        // The next message should be the tool result
         val nextMsg = result[assistantIndex + 1].jsonObject
         assertEquals("tool", nextMsg["role"]?.jsonPrimitive?.content)
         assertEquals("call_abc", nextMsg["tool_call_id"]?.jsonPrimitive?.content)
@@ -303,7 +274,6 @@ class ChatCompletionsRequestMessageTest {
 
     @Test
     fun `complex multi-round conversation with interleaved reasoning and tools`() {
-        // Complex scenario simulating agent conversation
         val messages = listOf(
             UIMessage.user("Plan and execute a task"),
             UIMessage(
@@ -323,15 +293,6 @@ class ChatCompletionsRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Verify structure:
-        // 1. user message
-        // 2. assistant (reasoning + text + tool_calls)
-        // 3. tool result
-        // 4. assistant (reasoning + text + tool_calls)
-        // 5. tool result
-        // 6. assistant (reasoning + text)
-
-        // Count message types
         val userCount = result.count { it.jsonObject["role"]?.jsonPrimitive?.content == "user" }
         val assistantCount = result.count { it.jsonObject["role"]?.jsonPrimitive?.content == "assistant" }
         val toolCount = result.count { it.jsonObject["role"]?.jsonPrimitive?.content == "tool" }
@@ -340,7 +301,6 @@ class ChatCompletionsRequestMessageTest {
         assertEquals("Should have 2 tool results", 2, toolCount)
         assertTrue("Should have at least 3 assistant messages", assistantCount >= 3)
 
-        // Verify order: each tool_calls should be immediately followed by tool result
         for (i in result.indices) {
             val msg = result[i].jsonObject
             if (msg["role"]?.jsonPrimitive?.content == "assistant" && msg.containsKey("tool_calls")) {
@@ -599,8 +559,6 @@ class ChatCompletionsRequestMessageTest {
 
         assertEquals("Answer", assistant["content"]?.jsonPrimitive?.content)
     }
-
-    // ==================== Helper Functions ====================
 
     private fun createExecutedTool(
         callId: String,

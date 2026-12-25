@@ -11,9 +11,15 @@ val liteId = Uuid.parse("cf85762a-be31-484c-bf9c-7a29cc382d2c")
 enum class LiteThinking { NONE, OPTIONAL, ALWAYS }
 
 data class LiteWeights(
-    val label: String, val repo: String, val revision: String, val filename: String,
-    val bytes: Long, val sha: String, val thinking: LiteThinking = LiteThinking.NONE,
-    val gated: Boolean = false, val heavy: Boolean = false,
+    val label: String,
+    val repo: String,
+    val revision: String,
+    val filename: String,
+    val bytes: Long,
+    val sha: String,
+    val thinking: LiteThinking = LiteThinking.NONE,
+    val gated: Boolean = false,
+    val heavy: Boolean = false,
 ) {
     companion object {
         val QWEN_SMALL = LiteWeights("Qwen3-0.6B · INT4", "Qwen3-0.6B", "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
@@ -55,7 +61,14 @@ data class LiteWeights(
         add(ModelAbility.TOOL)
         if (thinking == LiteThinking.OPTIONAL) add(ModelAbility.REASONING)
     }
-    fun model() = Model(modelId=id, displayName=if (custom) "$label · LiteRT-LM" else id, abilities=abilities, contextLength=4096)
+
+    fun model() = Model(
+        modelId = id,
+        displayName = if (custom) "$label · LiteRT-LM" else id,
+        abilities = abilities,
+        contextLength = 4096
+    )
+
     fun file(dir: File) = File(dir, if (this == QWEN_SMALL) "qwen3-$sha.litertlm" else "$sha.litertlm")
     fun installed(dir: File) = file(dir).length() == bytes
     fun thinks(level: me.rerere.ai.core.ReasoningLevel) =

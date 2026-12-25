@@ -584,7 +584,7 @@ private fun getRoleLabel(role: MessageRole): String = when (role) {
     else -> role.name
 }
 
-// ==================== Lorebook Tab ====================
+// Lorebook Tab
 
 @Composable
 private fun LorebookTab(

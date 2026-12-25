@@ -112,14 +112,13 @@ fun Settings.getAssistantOf(conversation: Conversation): Assistant {
 fun Settings.getChatModelOf(conversation: Conversation): Model? {
     val assistantModel = findModelById(getStoredAssistantOf(conversation).chatModelId ?: chatModelId)
     val config = conversation.config ?: return assistantModel
-    // Missing IDs include legacy local models. Never silently rebind an existing chat.
+    // An unavailable local model must not route an existing conversation to a cloud provider.
     val model = findModelById(config.chatModelId) ?: return null
     return model.copy(
         tools = if (config.builtInSearch) model.tools + BuiltInTools.Search else model.tools - BuiltInTools.Search
     )
 }
 
-// Freeze the route until the user chooses another model.
 fun Conversation.bindConfig(settings: Settings): Conversation {
     val model = settings.getChatModelOf(this)
     val builtInSearch = model != null && BuiltInTools.Search in model.tools

@@ -7,8 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageToolMigrationTest {
-    // ==================== migrateToolMessages Tests ====================
-
     @Test
     @Suppress("DEPRECATION")
     fun `migrateToolMessages should convert ToolCall to Tool`() {
@@ -72,7 +70,6 @@ class MessageToolMigrationTest {
         assertEquals(MessageRole.USER, result[0].role)
         assertEquals(MessageRole.ASSISTANT, result[1].role)
 
-        // Check the Tool part has output
         val tool = result[1].parts[0] as UIMessagePart.Tool
         assertEquals("call1", tool.toolCallId)
         assertTrue(tool.isExecuted)
@@ -127,11 +124,6 @@ class MessageToolMigrationTest {
         assertEquals(messages, result)
     }
 
-    // ==================== migrateToolNodes Tests ====================
-
-    /**
-     * Simple data class to simulate MessageNode for testing
-     */
     private data class TestNode(
         val id: String,
         val messages: List<UIMessage>,
@@ -189,7 +181,6 @@ class MessageToolMigrationTest {
         assertEquals("node2", result[1].id)
         assertEquals("node4", result[2].id)
 
-        // Check ASSISTANT node has merged Tool with output
         val assistantMessage = result[1].messages[0]
         val tool = assistantMessage.parts[0] as UIMessagePart.Tool
         assertEquals("call1", tool.toolCallId)
@@ -243,16 +234,13 @@ class MessageToolMigrationTest {
 
         assertEquals(2, result.size)
 
-        // Both branches should be migrated
         val assistantNode = result[1]
         assertEquals(2, assistantNode.messages.size)
 
-        // Branch 1 should have call1 result
         val branch1Tool = assistantNode.messages[0].parts[0] as UIMessagePart.Tool
         assertEquals("call1", branch1Tool.toolCallId)
         assertTrue(branch1Tool.isExecuted)
 
-        // Branch 2 should have call2 result
         val branch2Tool = assistantNode.messages[1].parts[0] as UIMessagePart.Tool
         assertEquals("call2", branch2Tool.toolCallId)
         assertTrue(branch2Tool.isExecuted)
@@ -388,11 +376,8 @@ class MessageToolMigrationTest {
         assertTrue(tools.all { it.isExecuted })
     }
 
-    // ==================== Parts Sorting Tests ====================
-
     @Test
     fun `migrateToolMessages should sort parts by priority - Reasoning before Text`() {
-        // Create message with wrong order: Text before Reasoning
         val messages = listOf(
             UIMessage(role = MessageRole.USER, parts = listOf(UIMessagePart.Text("Query"))),
             UIMessage(
@@ -463,7 +448,6 @@ class MessageToolMigrationTest {
         assertEquals(2, result.size)
         val assistantParts = result[1].parts
         assertEquals(3, assistantParts.size)
-        // Reasoning should be first (priority=-1)
         assertTrue(assistantParts[0] is UIMessagePart.Reasoning)
     }
 
@@ -511,7 +495,6 @@ class MessageToolMigrationTest {
         assertEquals(2, result.size)
         val assistantParts = result[1].messages[0].parts
         assertEquals(3, assistantParts.size)
-        // Reasoning should be first (priority=-1)
         assertTrue(assistantParts[0] is UIMessagePart.Reasoning)
     }
 

@@ -28,7 +28,7 @@ internal fun Conversation.nextApproval(): ApprovalTarget? {
     for (message in currentMessages) {
         for (tool in message.getTools()) {
             if (!tool.isPending || tool.toolName == ASK_USER_TOOL_NAME) continue
-            // Never put arguments, credentials or command output in the notification or Intent.
+            // The fingerprint binds approval to the exact arguments without exposing them in the Intent.
             val hash = MessageDigest.getInstance("SHA-256")
             for (part in listOf(id.toString(), assistantId.toString(), message.id.toString(),
                     tool.toolCallId, tool.toolName, tool.input)) {
@@ -106,9 +106,14 @@ internal object ToolApprovalNotice {
             else -> return
         }
         val recorded = CompletableDeferred<Unit>()
-        getKoin().get<ChatService>().handleToolApproval(chat, call, approved,
-            notificationHash = hash, recorded = recorded)
-        // Keep the broadcast alive for persistence, never for the entire model response.
+        getKoin().get<ChatService>().handleToolApproval(
+            chat,
+            call,
+            approved,
+            notificationHash = hash,
+            recorded = recorded
+        )
+        // The receiver can finish once the decision is saved. Generation continues in ChatService.
         withTimeoutOrNull(7000L) { recorded.await() }
     }
 }

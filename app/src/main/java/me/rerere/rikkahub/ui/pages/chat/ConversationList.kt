@@ -233,9 +233,7 @@ fun ColumnScope.ConversationList(
                     )
                 }
 
-                null -> {
-                    // Placeholder for loading state
-                }
+                null -> {}
             }
         }
     }

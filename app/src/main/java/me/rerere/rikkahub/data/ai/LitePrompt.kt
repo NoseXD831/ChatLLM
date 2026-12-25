@@ -7,10 +7,22 @@ import me.rerere.ai.ui.ToolApprovalState
 import kotlinx.serialization.json.*
 
 internal fun List<Tool>.liteTools() = filter {
-    it.name.startsWith("mcp__") || it.name in setOf("discover_mcp", "search_documents", "memory_list", "memory_read", "memory_write", "memory_append", "workspace_shell", "workspace_read_file", "workspace_write_file", "workspace_edit_file", "search_web")
+    it.name.startsWith("mcp__") || it.name in setOf(
+        "discover_mcp",
+        "search_documents",
+        "memory_list",
+        "memory_read",
+        "memory_write",
+        "memory_append",
+        "workspace_shell",
+        "workspace_read_file",
+        "workspace_write_file",
+        "workspace_edit_file",
+        "search_web"
+    )
 }.map { it.copy(needsApproval = { true }) }
 
-// Send complete MCP definitions only if they fit the small local prompt.
+// Skip oversized schemas as a whole to preserve required fields and enum values.
 internal fun List<Tool>.fitLocalSchemas(): List<Tool> {
     var remaining = 1800
     return filter { tool ->
@@ -32,8 +44,16 @@ internal fun canContinueLiteCheck(results: List<UIMessagePart.Tool>): Boolean {
     return runCatching {
         val command = Json.parseToJsonElement(check.input).jsonObject["command"]?.jsonPrimitive?.content?.trim()
         val result = Json.parseToJsonElement(output).jsonObject
-        command in setOf("id", "id -u", "pwd", "cat /etc/os-release", "command -v apt-get",
-            "command -v apt", "id -u && command -v apt-get", "apt list --upgradable") &&
+        command in setOf(
+            "id",
+            "id -u",
+            "pwd",
+            "cat /etc/os-release",
+            "command -v apt-get",
+            "command -v apt",
+            "id -u && command -v apt-get",
+            "apt list --upgradable"
+        ) &&
             result["exitCode"] == JsonPrimitive(0) && result["timedOut"] == JsonPrimitive(false)
     }.getOrDefault(false)
 }

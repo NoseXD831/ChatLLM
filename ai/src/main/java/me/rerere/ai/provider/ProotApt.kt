@@ -1,6 +1,6 @@
 package me.rerere.ai.provider
 
-// Match the entire command. Never pipe "yes" to arbitrary commands or modify shell scripts.
+// Only recognized APT commands get noninteractive flags. Other shell input passes through unchanged.
 private val aptProgram = Regex("""(?:sudo[ \t]+)?((?:/usr/bin/)?apt(?:-get)?)[ \t]+(.+)""")
 private val packageName = Regex("""[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?""")
 private val approvedFlags = setOf("-y", "--yes", "--assume-yes", "--no-remove", "--no-install-recommends")

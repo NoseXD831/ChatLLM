@@ -12,31 +12,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * This test class generates a basic startup baseline profile for the target package.
+ * Profiles startup, a streamed reply from [MockOpenAIServer] and chat scrolling.
+ * Requires androidx.benchmark 1.2.0+ and API 33+ (API 28+ on rooted devices).
  *
- * We recommend you start with this but add important user flows to the profile to improve their performance.
- * Refer to the [baseline profile documentation](https://d.android.com/topic/performance/baselineprofiles)
- * for more information.
- *
- * You can run the generator with the "Generate Baseline Profile" run configuration in Android Studio or
- * the equivalent `generateBaselineProfile` gradle task:
- * ```
- * ./gradlew :app:generateReleaseBaselineProfile
- * ```
- *
- * 生成前先 `git apply app/baselineprofile/mock-provider.patch`，让全新安装的 app 默认模型指向 [MockOpenAIServer]；
- * 生成完 `git apply -R app/baselineprofile/mock-provider.patch` 撤掉，只提交生成的 profile 文件。
- * The run configuration runs the Gradle task and applies filtering to run only the generators.
- *
- * Check [documentation](https://d.android.com/topic/performance/benchmarking/macrobenchmark-instrumentation-args)
- * for more information about available instrumentation arguments.
- *
- * After you run the generator, you can verify the improvements running the [StartupBenchmarks] benchmark.
- *
- * When using this class to generate a baseline profile, only API 33+ or rooted API 28+ are supported.
- *
- * The minimum required version of androidx.benchmark to generate a baseline profile is 1.2.0.
- **/
+ * Apply `git apply app/baselineprofile/mock-provider.patch` before a fresh install.
+ * Run `./gradlew :app:generateReleaseBaselineProfile`, then undo the patch with
+ * `git apply -R app/baselineprofile/mock-provider.patch`. Commit only the profiles.
+ * Compare cold starts with [StartupBenchmarks].
+ */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
 class BaselineProfileGenerator {
@@ -46,7 +29,6 @@ class BaselineProfileGenerator {
 
     @Test
     fun generate() {
-        // 需要先应用 app/baselineprofile/mock-provider.patch，app 的默认模型才会指向这个假接口
         val server = MockOpenAIServer().apply { start() }
         try {
             collect()
@@ -57,7 +39,6 @@ class BaselineProfileGenerator {
 
     private fun collect() {
         var sentCount = 0
-        // The application id for the running build variant is read from the instrumentation arguments.
         rule.collect(
             packageName = InstrumentationRegistry.getArguments().getString("targetAppId")
                 ?: throw Exception("targetAppId not passed as instrumentation runner arg"),
@@ -65,10 +46,6 @@ class BaselineProfileGenerator {
             // See: https://d.android.com/topic/performance/baselineprofiles/dex-layout-optimizations
             includeInStartupProfile = true
         ) {
-            // This block defines the app's critical user journey. Here we are interested in
-            // optimizing for app startup. But you can also navigate and scroll through your most important UI.
-
-            // Start default activity for your app
             pressHome()
             startActivityAndWait()
 

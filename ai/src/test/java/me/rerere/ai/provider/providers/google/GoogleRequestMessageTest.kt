@@ -13,16 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Unit tests for GoogleProvider message building logic.
- * Tests the conversion from UIMessage list to Google Gemini API format,
- * specifically focusing on multi-round reasoning/tool scenarios.
- *
- * Google API format:
- * - role: "user" or "model"
- * - parts array containing text, functionCall, functionResponse
- * - thought: true for reasoning parts
- */
 class GoogleRequestMessageTest {
 
     private lateinit var provider: GoogleProvider
@@ -32,7 +22,6 @@ class GoogleRequestMessageTest {
         provider = GoogleProvider(OkHttpClient())
     }
 
-    // Helper to invoke private buildContents method via reflection
     private fun invokeBuildContents(messages: List<UIMessage>): JsonArray {
         val method = GoogleProvider::class.java.getDeclaredMethod(
             "buildContents",
@@ -44,7 +33,6 @@ class GoogleRequestMessageTest {
 
     @Test
     fun `multi-round tool calls should produce functionCall followed by functionResponse`() {
-        // Scenario: Multiple rounds of tool calls
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -63,15 +51,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Google format:
-        // 1. user message
-        // 2. model message with [text, functionCall(search)]
-        // 3. user message with [functionResponse(search)]
-        // 4. model message with [text, functionCall(calculate)]
-        // 5. user message with [functionResponse(calculate)]
-        // 6. model message with [text]
-
-        // Collect all functionCall and functionResponse parts
         val functionCalls = mutableListOf<kotlinx.serialization.json.JsonObject>()
         val functionResponses = mutableListOf<kotlinx.serialization.json.JsonObject>()
 
@@ -92,11 +71,9 @@ class GoogleRequestMessageTest {
         assertEquals("Should have 2 functionCall parts", 2, functionCalls.size)
         assertEquals("Should have 2 functionResponse parts", 2, functionResponses.size)
 
-        // Verify functionCall contents
         assertEquals("search", functionCalls[0]["name"]?.jsonPrimitive?.content)
         assertEquals("calculate", functionCalls[1]["name"]?.jsonPrimitive?.content)
 
-        // Verify functionResponse contents
         assertEquals("search", functionResponses[0]["name"]?.jsonPrimitive?.content)
         assertEquals("calculate", functionResponses[1]["name"]?.jsonPrimitive?.content)
     }
@@ -118,7 +95,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Find model message with functionCall
         var modelWithFunctionCallIndex = -1
         for (i in result.indices) {
             val msg = result[i].jsonObject
@@ -134,7 +110,6 @@ class GoogleRequestMessageTest {
         assertTrue("Should find model with functionCall", modelWithFunctionCallIndex >= 0)
         assertTrue("Should not be last message", modelWithFunctionCallIndex < result.size - 1)
 
-        // Next message should be user with functionResponse
         val nextMsg = result[modelWithFunctionCallIndex + 1].jsonObject
         assertEquals("user", nextMsg["role"]?.jsonPrimitive?.content)
         val nextParts = nextMsg["parts"]?.jsonArray
@@ -159,7 +134,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Find model message
         val modelMsg = result.find {
             it.jsonObject["role"]?.jsonPrimitive?.content == "model"
         }?.jsonObject
@@ -169,17 +143,12 @@ class GoogleRequestMessageTest {
         val parts = modelMsg!!["parts"]?.jsonArray
         assertTrue("Parts should not be null", parts != null)
 
-        // Find text part with thought:true (reasoning is converted to text with thought flag)
-        // Note: The implementation may vary - check for thought flag in text parts
-        val textParts = parts!!.filter { it.jsonObject.containsKey("text") }
-        assertTrue("Should have text parts", textParts.isNotEmpty())
-
-        // Verify we have both regular text and thought text
-        val hasThoughtPart = textParts.any {
-            it.jsonObject["thought"]?.jsonPrimitive?.content == "true" ||
-            it.jsonObject["thought"]?.toString() == "true"
-        }
-        // Note: If reasoning is handled differently, adjust this assertion
+        val textParts = parts!!.map { it.jsonObject }.filter { "text" in it }
+        assertEquals(2, textParts.size)
+        assertEquals("Let me think about this...", textParts[0]["text"]?.jsonPrimitive?.content)
+        assertEquals("true", textParts[0]["thought"]?.jsonPrimitive?.content)
+        assertEquals("Here is my response", textParts[1]["text"]?.jsonPrimitive?.content)
+        assertTrue(textParts[1]["thought"]?.jsonPrimitive?.content != "true")
     }
 
     @Test
@@ -202,7 +171,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Find model message with all functionCall parts
         var foundModelWithMultipleCalls = false
         for (msg in result) {
             val msgObj = msg.jsonObject
@@ -213,7 +181,6 @@ class GoogleRequestMessageTest {
 
             if (functionCallParts.size == 3) {
                 foundModelWithMultipleCalls = true
-                // Verify tool names
                 val toolNames = functionCallParts.map {
                     it.jsonObject["functionCall"]?.jsonObject?.get("name")?.jsonPrimitive?.content
                 }
@@ -227,7 +194,6 @@ class GoogleRequestMessageTest {
         assertTrue("Should have model with 3 parallel functionCall parts",
             foundModelWithMultipleCalls)
 
-        // Verify corresponding functionResponse parts in user message
         var foundUserWithMultipleResponses = false
         for (msg in result) {
             val msgObj = msg.jsonObject
@@ -269,9 +235,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Verify structure:
-        // model -> user (functionResponse) -> model -> user (functionResponse) -> model
-
         var functionCallCount = 0
         var functionResponseCount = 0
 
@@ -288,14 +251,12 @@ class GoogleRequestMessageTest {
         assertEquals("Should have 2 functionCall parts", 2, functionCallCount)
         assertEquals("Should have 2 functionResponse parts", 2, functionResponseCount)
 
-        // Verify functionCall -> functionResponse order
         for (i in 0 until result.size - 1) {
             val msg = result[i].jsonObject
             val parts = msg["parts"]?.jsonArray ?: continue
             val hasFunctionCall = parts.any { it.jsonObject.containsKey("functionCall") }
 
             if (hasFunctionCall && msg["role"]?.jsonPrimitive?.content == "model") {
-                // Next should be user with functionResponse
                 val nextMsg = result[i + 1].jsonObject
                 assertEquals("user", nextMsg["role"]?.jsonPrimitive?.content)
                 val nextParts = nextMsg["parts"]?.jsonArray
@@ -350,16 +311,12 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Count roles
         val userCount = result.count { it.jsonObject["role"]?.jsonPrimitive?.content == "user" }
         val modelCount = result.count { it.jsonObject["role"]?.jsonPrimitive?.content == "model" }
 
-        // Should have: 1 initial user + 3 functionResponse users = 4 user messages
-        // And: multiple model messages
         assertEquals("Should have 4 user messages (1 initial + 3 responses)", 4, userCount)
         assertTrue("Should have multiple model messages", modelCount >= 3)
 
-        // Verify order: each functionCall should be followed by functionResponse
         var lastFunctionCallIndex = -1
         for (i in result.indices) {
             val msg = result[i].jsonObject
@@ -390,7 +347,6 @@ class GoogleRequestMessageTest {
 
         val result = invokeBuildContents(messages)
 
-        // Find functionResponse
         var functionResponse: kotlinx.serialization.json.JsonObject? = null
         for (msg in result) {
             val msgObj = msg.jsonObject
@@ -407,15 +363,12 @@ class GoogleRequestMessageTest {
         assertTrue("Should find functionResponse", functionResponse != null)
         assertEquals("my_tool", functionResponse!!["name"]?.jsonPrimitive?.content)
 
-        // Verify response structure
         val response = functionResponse["response"]?.jsonObject
         assertTrue("Response should contain result",
             response?.containsKey("result") == true)
         assertTrue("Result should contain expected output",
             response?.get("result")?.jsonPrimitive?.content?.contains("Expected output value") == true)
     }
-
-    // ==================== Helper Functions ====================
 
     private fun createExecutedTool(
         callId: String,

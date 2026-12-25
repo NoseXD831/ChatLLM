@@ -10,8 +10,6 @@ import kotlin.time.Clock
 
 class ProviderMessageGroupingTest {
 
-    // ==================== groupPartsByToolBoundary Tests ====================
-
     @Test
     fun `empty parts should return empty groups`() {
         val parts = emptyList<UIMessagePart>()
@@ -86,7 +84,6 @@ class ProviderMessageGroupingTest {
 
     @Test
     fun `interleaved text and tools should create alternating groups`() {
-        // [Text1, Tool1, Tool2, Text2, Tool3]
         val parts = listOf(
             UIMessagePart.Text("Text1"),
             createExecutedTool("call1", "tool1"),
@@ -98,19 +95,15 @@ class ProviderMessageGroupingTest {
 
         assertEquals(4, result.size)
 
-        // Content([Text1])
         assertTrue(result[0] is PartGroup.Content)
         assertEquals(1, (result[0] as PartGroup.Content).parts.size)
 
-        // Tools([Tool1, Tool2])
         assertTrue(result[1] is PartGroup.Tools)
         assertEquals(2, (result[1] as PartGroup.Tools).tools.size)
 
-        // Content([Text2])
         assertTrue(result[2] is PartGroup.Content)
         assertEquals(1, (result[2] as PartGroup.Content).parts.size)
 
-        // Tools([Tool3])
         assertTrue(result[3] is PartGroup.Tools)
         assertEquals(1, (result[3] as PartGroup.Tools).tools.size)
     }
@@ -126,21 +119,17 @@ class ProviderMessageGroupingTest {
 
         assertEquals(2, result.size)
 
-        // Content([Reasoning, Text])
         assertTrue(result[0] is PartGroup.Content)
         val contentParts = (result[0] as PartGroup.Content).parts
         assertEquals(2, contentParts.size)
         assertTrue(contentParts[0] is UIMessagePart.Reasoning)
         assertTrue(contentParts[1] is UIMessagePart.Text)
 
-        // Tools([Tool1])
         assertTrue(result[1] is PartGroup.Tools)
     }
 
     @Test
     fun `tool then reasoning then text should preserve order`() {
-        // [Tool(executed), Reasoning, Text]
-        // -> [Tools([Tool]), Content([Reasoning, Text])]
         val parts = listOf(
             createExecutedTool("call1", "tool1"),
             UIMessagePart.Reasoning(reasoning = "Thinking after tool"),
@@ -150,11 +139,9 @@ class ProviderMessageGroupingTest {
 
         assertEquals(2, result.size)
 
-        // Tools([Tool1])
         assertTrue(result[0] is PartGroup.Tools)
         assertEquals(1, (result[0] as PartGroup.Tools).tools.size)
 
-        // Content([Reasoning, Text])
         assertTrue(result[1] is PartGroup.Content)
         val contentParts = (result[1] as PartGroup.Content).parts
         assertEquals(2, contentParts.size)
@@ -164,7 +151,6 @@ class ProviderMessageGroupingTest {
 
     @Test
     fun `complex multi-round tool call scenario`() {
-        // Simulate: thinking -> text -> tool1 -> reasoning -> text -> tool2 -> final text
         val parts = listOf(
             UIMessagePart.Reasoning(reasoning = "Initial thinking"),
             UIMessagePart.Text("Let me search"),
@@ -178,30 +164,24 @@ class ProviderMessageGroupingTest {
 
         assertEquals(5, result.size)
 
-        // Group 0: Content([Reasoning, Text])
         assertTrue(result[0] is PartGroup.Content)
         assertEquals(2, (result[0] as PartGroup.Content).parts.size)
 
-        // Group 1: Tools([search])
         assertTrue(result[1] is PartGroup.Tools)
         assertEquals("search", (result[1] as PartGroup.Tools).tools[0].toolName)
 
-        // Group 2: Content([Reasoning, Text])
         assertTrue(result[2] is PartGroup.Content)
         assertEquals(2, (result[2] as PartGroup.Content).parts.size)
 
-        // Group 3: Tools([calculate])
         assertTrue(result[3] is PartGroup.Tools)
         assertEquals("calculate", (result[3] as PartGroup.Tools).tools[0].toolName)
 
-        // Group 4: Content([Text])
         assertTrue(result[4] is PartGroup.Content)
         assertEquals(1, (result[4] as PartGroup.Content).parts.size)
     }
 
     @Test
     fun `parallel tool calls should stay in same Tools group`() {
-        // [Tool1, Tool2, Tool3] (all executed together)
         val parts = listOf(
             createExecutedTool("call1", "tool1"),
             createExecutedTool("call2", "tool2"),
@@ -225,7 +205,6 @@ class ProviderMessageGroupingTest {
 
         assertEquals(2, result.size)
 
-        // Content([Image, Text])
         assertTrue(result[0] is PartGroup.Content)
         val contentParts = (result[0] as PartGroup.Content).parts
         assertEquals(2, contentParts.size)
@@ -233,16 +212,9 @@ class ProviderMessageGroupingTest {
         assertTrue(contentParts[1] is UIMessagePart.Text)
     }
 
-    // ==================== Message Order Verification Tests ====================
-
     @Test
     fun `verify tool_use followed by tool_result pattern for Claude`() {
         // For Claude API: tool_use must be immediately followed by tool_result
-        // Input: [Text, Tool(executed), MoreText]
-        // Expected output structure:
-        //   assistant: [text, tool_use]
-        //   user: [tool_result]
-        //   assistant: [more_text]
 
         val parts = listOf(
             UIMessagePart.Text("Let me help"),
@@ -251,26 +223,18 @@ class ProviderMessageGroupingTest {
         )
         val groups = groupPartsByToolBoundary(parts)
 
-        // Verify the grouping supports correct output
         assertEquals(3, groups.size)
 
-        // First: Content with text
         assertTrue(groups[0] is PartGroup.Content)
         assertEquals(1, (groups[0] as PartGroup.Content).parts.size)
 
-        // Second: Tools (will become tool_use, then tool_result)
         assertTrue(groups[1] is PartGroup.Tools)
 
-        // Third: Content with remaining text (will be new assistant message)
         assertTrue(groups[2] is PartGroup.Content)
     }
 
     @Test
     fun `verify reasoning stays with correct content group`() {
-        // Reasoning should stay with the content that follows it, not jump around
-        // Input: [Tool(executed), Reasoning, Text]
-        // The Reasoning and Text should be in the same Content group AFTER the Tool
-
         val parts = listOf(
             createExecutedTool("call1", "tool1"),
             UIMessagePart.Reasoning(reasoning = "Thinking about results"),
@@ -280,10 +244,8 @@ class ProviderMessageGroupingTest {
 
         assertEquals(2, groups.size)
 
-        // First: Tools
         assertTrue(groups[0] is PartGroup.Tools)
 
-        // Second: Content with Reasoning and Text (in order)
         assertTrue(groups[1] is PartGroup.Content)
         val contentParts = (groups[1] as PartGroup.Content).parts
         assertEquals(2, contentParts.size)
@@ -293,9 +255,6 @@ class ProviderMessageGroupingTest {
 
     @Test
     fun `multi-round reasoning should be preserved in correct positions`() {
-        // Input: [Reasoning1, Text1, Tool1, Reasoning2, Text2, Tool2, Reasoning3, Text3]
-        // Each Reasoning should stay with its following content
-
         val parts = listOf(
             UIMessagePart.Reasoning(reasoning = "First thought"),
             UIMessagePart.Text("First action"),
@@ -310,35 +269,28 @@ class ProviderMessageGroupingTest {
 
         assertEquals(5, groups.size)
 
-        // Group 0: [Reasoning1, Text1]
         assertTrue(groups[0] is PartGroup.Content)
         var content = (groups[0] as PartGroup.Content).parts
         assertEquals(2, content.size)
         assertEquals("First thought", (content[0] as UIMessagePart.Reasoning).reasoning)
         assertEquals("First action", (content[1] as UIMessagePart.Text).text)
 
-        // Group 1: [Tool1]
         assertTrue(groups[1] is PartGroup.Tools)
 
-        // Group 2: [Reasoning2, Text2]
         assertTrue(groups[2] is PartGroup.Content)
         content = (groups[2] as PartGroup.Content).parts
         assertEquals(2, content.size)
         assertEquals("Second thought", (content[0] as UIMessagePart.Reasoning).reasoning)
         assertEquals("Second action", (content[1] as UIMessagePart.Text).text)
 
-        // Group 3: [Tool2]
         assertTrue(groups[3] is PartGroup.Tools)
 
-        // Group 4: [Reasoning3, Text3]
         assertTrue(groups[4] is PartGroup.Content)
         content = (groups[4] as PartGroup.Content).parts
         assertEquals(2, content.size)
         assertEquals("Final thought", (content[0] as UIMessagePart.Reasoning).reasoning)
         assertEquals("Final answer", (content[1] as UIMessagePart.Text).text)
     }
-
-    // ==================== Helper Functions ====================
 
     private fun createExecutedTool(callId: String, name: String): UIMessagePart.Tool {
         return UIMessagePart.Tool(

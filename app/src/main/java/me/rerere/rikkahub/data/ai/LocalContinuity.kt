@@ -6,12 +6,11 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.tools.findForbiddenMemoryContent
 import me.rerere.rikkahub.data.model.MemoryFile
 
-// Rank passages from the existing memory scope. Don't copy documents into memory.
 internal fun relevantMemory(files: List<MemoryFile>, question: String): List<String> {
     val keys = terms(question.takeLast(1200)).toSet()
     val pinned = setOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH)
     return files.sortedByDescending { it.updatedAt }.mapNotNull { file ->
-        // Screen the whole file before splitting. A credential can straddle two passages.
+        // A credential can span chunks, so check the whole file first.
         if (findForbiddenMemoryContent(file.displayBody) != null) return@mapNotNull null
         val boost = terms(file.path + " " + file.description).count { it in keys } * 2
         val hit = file.displayBody.chunked(340).map { text ->

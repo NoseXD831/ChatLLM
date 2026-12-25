@@ -23,10 +23,12 @@ private fun externalWeight(label: String, bytes: Long, sha: String) = LiteWeight
 
 internal fun LiteWeights.metadata(dir: File) = File(dir, "litert-$sha.model")
 
-// Only a successful runtime probe may publish the small metadata file.
 internal suspend fun importWeight(
-    dir: File, name: String, input: InputStream,
-    progress: (Long) -> Unit, probe: (File, LiteWeights) -> Unit,
+    dir: File,
+    name: String,
+    input: InputStream,
+    progress: (Long) -> Unit,
+    probe: (File, LiteWeights) -> Unit,
 ): LiteWeights {
     require(name.endsWith(".litertlm", ignoreCase = true))
     val label = name.dropLast(9).replace(Regex("[^\\p{L}\\p{N} ._+-]"), "_").trim().take(80)
@@ -64,6 +66,7 @@ internal suspend fun importWeight(
         if (existing != null && existing.installed(dir)) return existing
         val weight = existing ?: externalWeight(label, length, sha)
         require(weight.bytes == length)
+        // The catalog reads the metadata file, so validate the temporary model first.
         probe(temp, weight)
         currentCoroutineContext().ensureActive()
         val target = weight.file(dir)

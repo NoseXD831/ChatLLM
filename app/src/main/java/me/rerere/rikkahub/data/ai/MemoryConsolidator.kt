@@ -437,8 +437,7 @@ internal fun List<IndexedValue<UIMessage>>.toMemoryTranscript(userLength: Int, a
         listOfNotNull("[${message.role.name} #$position]: $text".takeIf { text.isNotEmpty() }) + memoryWrites
     }.joinToString("\n\n")
 
-// A local chat can use the shared index and explicit memory tools, without sending a
-// transcript to a background model. Ordinary cloud chats retain their existing scheduler.
+// Local chats use the shared index and memory tools without sending transcripts to a background model.
 private fun Settings.skipRemoteConsolidation(chat: Conversation): Boolean {
     val route = getChatModelOf(chat)?.findProvider(providers) ?: return true
     return route.id == me.rerere.ai.provider.liteId

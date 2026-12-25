@@ -32,15 +32,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Unit tests for ResponseAPI message building logic.
- * Tests the conversion from UIMessage list to OpenAI Response API format,
- * specifically focusing on multi-round reasoning/tool scenarios.
- *
- * ResponseAPI uses a different format than ChatCompletionsAPI:
- * - function_call items for tool invocations
- * - function_call_output items for tool results
- */
 class ResponseApiRequestMessageTest {
 
     private lateinit var api: ResponseAPI
@@ -50,7 +41,6 @@ class ResponseApiRequestMessageTest {
         api = ResponseAPI(OkHttpClient())
     }
 
-    // Helper to invoke buildMessages method
     private fun invokeBuildMessages(messages: List<UIMessage>): JsonArray {
         return api.buildMessages(messages)
     }
@@ -77,7 +67,6 @@ class ResponseApiRequestMessageTest {
 
     @Test
     fun `multi-round tool calls should produce correct function_call and function_call_output pairs`() {
-        // Scenario: Multiple tool calls in sequence
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -96,44 +85,28 @@ class ResponseApiRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Verify structure for ResponseAPI:
-        // 1. user message
-        // 2. assistant content (text)
-        // 3. function_call (search)
-        // 4. function_call_output (search result)
-        // 5. assistant content (text)
-        // 6. function_call (calculate)
-        // 7. function_call_output (calculate result)
-        // 8. assistant content (final text)
-
-        // Collect function_call items
         val functionCalls = result.filter {
             it.jsonObject["type"]?.jsonPrimitive?.content == "function_call"
         }
         assertEquals("Should have 2 function_call items", 2, functionCalls.size)
 
-        // Collect function_call_output items
         val functionOutputs = result.filter {
             it.jsonObject["type"]?.jsonPrimitive?.content == "function_call_output"
         }
         assertEquals("Should have 2 function_call_output items", 2, functionOutputs.size)
 
-        // Verify first function_call
         val call1 = functionCalls[0].jsonObject
         assertEquals("call_1", call1["call_id"]?.jsonPrimitive?.content)
         assertEquals("search", call1["name"]?.jsonPrimitive?.content)
 
-        // Verify first function_call_output
         val output1 = functionOutputs[0].jsonObject
         assertEquals("call_1", output1["call_id"]?.jsonPrimitive?.content)
         assertTrue(output1["output"]?.jsonPrimitive?.content?.contains("Search result") == true)
 
-        // Verify second function_call
         val call2 = functionCalls[1].jsonObject
         assertEquals("call_2", call2["call_id"]?.jsonPrimitive?.content)
         assertEquals("calculate", call2["name"]?.jsonPrimitive?.content)
 
-        // Verify second function_call_output
         val output2 = functionOutputs[1].jsonObject
         assertEquals("call_2", output2["call_id"]?.jsonPrimitive?.content)
         assertTrue(output2["output"]?.jsonPrimitive?.content?.contains("4") == true)
@@ -155,7 +128,6 @@ class ResponseApiRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find function_call index
         var functionCallIndex = -1
         for (i in result.indices) {
             if (result[i].jsonObject["type"]?.jsonPrimitive?.content == "function_call") {
@@ -174,7 +146,6 @@ class ResponseApiRequestMessageTest {
 
     @Test
     fun `parallel tool calls should emit all calls before their outputs`() {
-        // Multiple tools called together
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -193,7 +164,6 @@ class ResponseApiRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Should have 3 function_calls and 3 function_call_outputs
         val functionCalls = result.filter {
             it.jsonObject["type"]?.jsonPrimitive?.content == "function_call"
         }
@@ -251,7 +221,6 @@ class ResponseApiRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find assistant content messages
         val assistantContents = result.filter {
             val obj = it.jsonObject
             obj["role"]?.jsonPrimitive?.content == "assistant"
@@ -259,7 +228,6 @@ class ResponseApiRequestMessageTest {
 
         assertTrue("Should have assistant content messages", assistantContents.isNotEmpty())
 
-        // First assistant message should have "Hello world"
         val firstAssistant = assistantContents[0].jsonObject
         val content = firstAssistant["content"]
         val hasHello = when {
@@ -292,7 +260,6 @@ class ResponseApiRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Count items
         val userMessages = result.count {
             it.jsonObject["role"]?.jsonPrimitive?.content == "user"
         }
@@ -311,7 +278,6 @@ class ResponseApiRequestMessageTest {
         assertEquals("Should have 3 function_call_outputs", 3, functionOutputs)
         assertTrue("Should have multiple assistant messages", assistantMessages >= 1)
 
-        // Verify the order: each function_call immediately followed by function_call_output
         var lastCallIndex = -1
         for (i in result.indices) {
             val item = result[i].jsonObject
@@ -531,8 +497,6 @@ class ResponseApiRequestMessageTest {
         assertEquals(1, items.size)
         assertEquals("user", items.single().jsonObject["role"]?.jsonPrimitive?.content)
     }
-
-    // ==================== Helper Functions ====================
 
     private fun createToolParams(
         tools: List<Tool> = emptyList(),

@@ -131,7 +131,7 @@ internal class LiteOutput(
     }
 
     private fun parse(value: String): Pair<String, JsonObject>? {
-        // Only a complete final object can request approval, never a reasoning fragment.
+        // Only complete calls from the final response are eligible for approval.
         val payload = when {
             value.startsWith(OPEN) && value.endsWith(CLOSE) -> value.removePrefix(OPEN).removeSuffix(CLOSE)
             value.startsWith("{") && value.endsWith("}") -> value
@@ -152,7 +152,7 @@ internal class LiteOutput(
         if (tool.name == "memory_write" && args["if_version"] != JsonPrimitive("new")) return null
         if (args.any { (key, v) -> v !is JsonPrimitive || !v.isString || v.content.isBlank() ||
                 schema.properties[key]?.jsonObject?.get("type") != JsonPrimitive("string") }) return null
-        // Normalize only this narrow APT syntax before the user reviews the actual command.
+        // The approval dialog must show the exact command PRoot will run.
         if (tool.prootShell && tool.name == "workspace_shell") {
             val command = args["command"]?.jsonPrimitive?.content ?: return null
             val prepared = prepareProotApt(command)

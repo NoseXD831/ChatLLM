@@ -26,7 +26,7 @@ private fun List<Tool>.rank(query: String): List<Tool> {
     }.filter { query.isBlank() || it.second > 0 }.sortedByDescending { it.second }.map { it.first }
 }
 
-// The catalog contains only tools granted to this assistant. Schema suppliers remain lazy.
+// The caller filters the catalog by assistant permissions before discovery.
 internal fun discoveryTool(catalog: List<Tool>) = Tool(
     name = DISCOVER,
     description = "Search authorized MCP tools by keywords or exact name. Empty query lists names. " +
@@ -84,7 +84,7 @@ internal val Assistant.effectivePermission: TaskPermission?
     get() = taskPermission ?: TaskPermission.ASK.takeIf { confirmExternalTools }
 
 internal fun Assistant.requiresReview(name: String, scheduled: Boolean, original: () -> Boolean): Boolean {
-    // Discovery is local and only lists already permitted tools. Questions need a human answer.
+    // Discovery reads the filtered catalog locally.
     if (name == DISCOVER) return false
     if (scheduled || name == ASK_USER_TOOL_NAME) return true
     return when (effectivePermission) {

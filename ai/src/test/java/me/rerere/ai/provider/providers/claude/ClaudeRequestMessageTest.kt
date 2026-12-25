@@ -22,16 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Unit tests for ClaudeProvider message building logic.
- * Tests the conversion from UIMessage list to Anthropic Claude API format,
- * specifically focusing on multi-round reasoning/tool scenarios.
- *
- * Claude API format:
- * - tool_use blocks within assistant content
- * - tool_result blocks in a separate user message immediately following
- * - thinking blocks for reasoning
- */
 class ClaudeRequestMessageTest {
 
     private lateinit var provider: ClaudeProvider
@@ -41,7 +31,6 @@ class ClaudeRequestMessageTest {
         provider = ClaudeProvider(OkHttpClient())
     }
 
-    // Helper to invoke private buildMessages method via reflection
     private fun invokeBuildMessages(messages: List<UIMessage>): JsonArray {
         val method = ClaudeProvider::class.java.getDeclaredMethod(
             "buildMessages",
@@ -55,7 +44,6 @@ class ClaudeRequestMessageTest {
 
     @Test
     fun `multi-round tool calls should produce tool_use followed by tool_result`() {
-        // Scenario: Multiple rounds of tool calls
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -74,15 +62,6 @@ class ClaudeRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Claude format:
-        // 1. user message
-        // 2. assistant message with [text, tool_use(search)]
-        // 3. user message with [tool_result(search)]
-        // 4. assistant message with [text, tool_use(calculate)]
-        // 5. user message with [tool_result(calculate)]
-        // 6. assistant message with [text]
-
-        // Find all tool_use blocks
         val toolUseBlocks = mutableListOf<kotlinx.serialization.json.JsonObject>()
         val toolResultBlocks = mutableListOf<kotlinx.serialization.json.JsonObject>()
 
@@ -103,13 +82,11 @@ class ClaudeRequestMessageTest {
         assertEquals("Should have 2 tool_use blocks", 2, toolUseBlocks.size)
         assertEquals("Should have 2 tool_result blocks", 2, toolResultBlocks.size)
 
-        // Verify tool_use contents
         assertEquals("search", toolUseBlocks[0]["name"]?.jsonPrimitive?.content)
         assertEquals("call_1", toolUseBlocks[0]["id"]?.jsonPrimitive?.content)
         assertEquals("calculate", toolUseBlocks[1]["name"]?.jsonPrimitive?.content)
         assertEquals("call_2", toolUseBlocks[1]["id"]?.jsonPrimitive?.content)
 
-        // Verify tool_result contents
         assertEquals("call_1", toolResultBlocks[0]["tool_use_id"]?.jsonPrimitive?.content)
         assertEquals("call_2", toolResultBlocks[1]["tool_use_id"]?.jsonPrimitive?.content)
     }
@@ -131,7 +108,6 @@ class ClaudeRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find assistant message with tool_use
         var assistantWithToolUseIndex = -1
         for (i in result.indices) {
             val msg = result[i].jsonObject
@@ -147,7 +123,6 @@ class ClaudeRequestMessageTest {
         assertTrue("Should find assistant with tool_use", assistantWithToolUseIndex >= 0)
         assertTrue("Should not be last message", assistantWithToolUseIndex < result.size - 1)
 
-        // Next message should be user with tool_result
         val nextMsg = result[assistantWithToolUseIndex + 1].jsonObject
         assertEquals("user", nextMsg["role"]?.jsonPrimitive?.content)
         val nextContent = nextMsg["content"]?.jsonArray
@@ -172,7 +147,6 @@ class ClaudeRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find assistant message
         val assistantMsg = result.find {
             it.jsonObject["role"]?.jsonPrimitive?.content == "assistant"
         }?.jsonObject
@@ -182,13 +156,11 @@ class ClaudeRequestMessageTest {
         val content = assistantMsg!!["content"]?.jsonArray
         assertTrue("Content should not be null", content != null)
 
-        // Check for thinking block
         val hasThinking = content!!.any {
             it.jsonObject["type"]?.jsonPrimitive?.content == "thinking"
         }
         assertTrue("Should have thinking block", hasThinking)
 
-        // Verify thinking content
         val thinkingBlock = content.find {
             it.jsonObject["type"]?.jsonPrimitive?.content == "thinking"
         }?.jsonObject
@@ -289,7 +261,6 @@ class ClaudeRequestMessageTest {
 
     @Test
     fun `multi-round reasoning and tools should maintain correct order`() {
-        // Complex scenario with interleaved reasoning and tools
         val assistantMessage = UIMessage(
             role = MessageRole.ASSISTANT,
             parts = listOf(
@@ -311,10 +282,6 @@ class ClaudeRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Verify structure:
-        // Messages should alternate: assistant (with tool_use) -> user (with tool_result)
-        // And reasoning should be preserved in assistant messages
-
         var toolUseCount = 0
         var toolResultCount = 0
         var thinkingCount = 0
@@ -334,17 +301,14 @@ class ClaudeRequestMessageTest {
 
         assertEquals("Should have 2 tool_use blocks", 2, toolUseCount)
         assertEquals("Should have 2 tool_result blocks", 2, toolResultCount)
-        // Note: Not all reasoning may be included depending on implementation
-        assertTrue("Should have thinking blocks", thinkingCount >= 0)
+        assertEquals("One thinking block per assistant turn", 3, thinkingCount)
 
-        // Verify tool_use -> tool_result order
         for (i in 0 until result.size - 1) {
             val msg = result[i].jsonObject
             val content = msg["content"]?.jsonArray ?: continue
             val hasToolUse = content.any { it.jsonObject["type"]?.jsonPrimitive?.content == "tool_use" }
 
             if (hasToolUse && msg["role"]?.jsonPrimitive?.content == "assistant") {
-                // Next should be user with tool_result
                 val nextMsg = result[i + 1].jsonObject
                 assertEquals("user", nextMsg["role"]?.jsonPrimitive?.content)
                 val nextContent = nextMsg["content"]?.jsonArray
@@ -374,7 +338,6 @@ class ClaudeRequestMessageTest {
 
         val result = invokeBuildMessages(messages)
 
-        // Find assistant message with all tool_use blocks
         var foundAssistantWithMultipleTools = false
         for (msg in result) {
             val msgObj = msg.jsonObject
@@ -387,7 +350,6 @@ class ClaudeRequestMessageTest {
 
             if (toolUseBlocks.size == 3) {
                 foundAssistantWithMultipleTools = true
-                // Verify tool names
                 val toolNames = toolUseBlocks.map {
                     it.jsonObject["name"]?.jsonPrimitive?.content
                 }
@@ -401,7 +363,6 @@ class ClaudeRequestMessageTest {
         assertTrue("Should have assistant with 3 parallel tool_use blocks",
             foundAssistantWithMultipleTools)
 
-        // Verify corresponding tool_result blocks in user message
         var foundUserWithMultipleResults = false
         for (msg in result) {
             val msgObj = msg.jsonObject
@@ -448,8 +409,6 @@ class ClaudeRequestMessageTest {
         }?.jsonObject
         assertEquals("Hello, how are you?", textBlock?.get("text")?.jsonPrimitive?.content)
     }
-
-    // ==================== Helper Functions ====================
 
     private fun createExecutedTool(
         callId: String,

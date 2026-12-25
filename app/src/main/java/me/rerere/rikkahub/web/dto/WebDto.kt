@@ -11,7 +11,7 @@ import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.ConversationConfig
 import me.rerere.rikkahub.data.model.MessageNode
 
-// ========== Request DTOs ==========
+// Request DTOs
 
 @Serializable
 data class SendMessageRequest(
@@ -149,7 +149,7 @@ data class WebAuthTokenRequest(
     val password: String,
 )
 
-// ========== Response DTOs ==========
+// Response DTOs
 
 @Serializable
 data class ConversationListDto(
@@ -259,7 +259,7 @@ data class WebAuthTokenResponse(
     val expiresAt: Long,
 )
 
-// ========== Error Response ==========
+// Error Response
 
 @Serializable
 data class ErrorResponse(
@@ -267,7 +267,7 @@ data class ErrorResponse(
     val code: Int
 )
 
-// ========== SSE Event DTOs ==========
+// SSE Event DTOs
 
 @Serializable
 data class ConversationUpdateEvent(
@@ -321,7 +321,7 @@ data class FolderListEvent(
     val folders: List<FolderDto>,
 )
 
-// ========== Conversion Extensions ==========
+// Conversion Extensions
 
 fun Conversation.toListDto(isGenerating: Boolean = false) = ConversationListDto(
     id = id.toString(),

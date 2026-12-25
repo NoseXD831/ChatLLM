@@ -21,7 +21,7 @@ class MessageMetadataTest {
         metadata = metadata,
     )
 
-    // ===== 读取旧数据(各 provider 旧代码写入的确切格式) =====
+    // 读取旧数据(各 provider 旧代码写入的确切格式)
 
     @Test
     fun `parses legacy claude metadata`() {
@@ -64,7 +64,7 @@ class MessageMetadataTest {
         assertNull(withNull.metadataAs<GoogleThoughtMetadata>()?.thoughtSignature)
     }
 
-    // ===== 容错 =====
+    // 容错
 
     @Test
     fun `returns null when metadata is absent`() {
@@ -90,7 +90,7 @@ class MessageMetadataTest {
         assertNull(part.metadataAs<ClaudeReasoningMetadata>())
     }
 
-    // ===== 写入格式与旧 key 保持一致(新写的数据可被旧式取值读取) =====
+    // 写入格式与旧 key 保持一致(新写的数据可被旧式取值读取)
 
     @Test
     fun `written metadata uses legacy keys`() {

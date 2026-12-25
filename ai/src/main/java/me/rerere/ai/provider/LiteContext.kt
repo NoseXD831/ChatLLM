@@ -2,8 +2,7 @@ package me.rerere.ai.provider
 
 import me.rerere.ai.core.MessageRole
 
-// The Android Engine exposes token counts after ingestion only. Estimate conservatively,
-// reserve template overhead, and never shorten the current request or a schema.
+// LiteRT reports token counts after ingestion. Budget history before sending the full prompt.
 internal fun localCost(text: String): Int {
     var units = 0L
     for (c in text) units += when {
@@ -17,7 +16,11 @@ internal fun localCost(text: String): Int {
 internal data class LocalWindow(val history: List<Pair<MessageRole, String>>, val output: Int)
 
 internal fun localWindow(
-    system: String, prompt: String, history: List<Pair<MessageRole, String>>, desired: Int, spanish: Boolean,
+    system: String,
+    prompt: String,
+    history: List<Pair<MessageRole, String>>,
+    desired: Int,
+    spanish: Boolean,
 ): LocalWindow {
     val remaining = 4096 - 192 - localCost(system) - localCost(prompt)
     require(remaining >= minOf(desired, 128)) {

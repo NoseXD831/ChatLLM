@@ -43,7 +43,7 @@ object LiteRuntime {
     private var idle: Job? = null
     private var engine: Engine? = null
 
-    // Registered once under the same lock as engine initialization.
+    // Engine initialization holds the lock that guards watchingMemory.
     private fun watchMemory(context: Context) {
         if (watchingMemory) return
         context.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
@@ -93,7 +93,7 @@ object LiteRuntime {
         }
     }
 
-    // User-initiated calibration. Compare two warm runs per backend after a warmup.
+    // Discard the first run on each backend to exclude warmup costs.
     suspend fun calibrate(context: Context, weight: LiteWeights) = withContext(Dispatchers.IO) {
         lock.withLock {
             release()
