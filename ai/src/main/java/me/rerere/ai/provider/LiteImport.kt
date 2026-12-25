@@ -28,7 +28,7 @@ internal suspend fun importWeight(
     name: String,
     input: InputStream,
     progress: (Long) -> Unit,
-    probe: (File, LiteWeights) -> Unit,
+    probe: suspend (File, LiteWeights) -> Unit,
 ): LiteWeights {
     require(name.endsWith(".litertlm", ignoreCase = true))
     val label = name.dropLast(9).replace(Regex("[^\\p{L}\\p{N} ._+-]"), "_").trim().take(80)

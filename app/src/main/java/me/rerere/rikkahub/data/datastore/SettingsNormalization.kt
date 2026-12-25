@@ -68,9 +68,9 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             val models = provider.models.distinctBy { model -> model.id }
             if (provider.id != liteId) provider.copyProvider(models = models)
             else provider.copyProvider(models = models.map { model ->
-                // Upgrade the installed text model without changing existing conversation IDs.
+                // Preserve model IDs referenced by existing conversations.
                 val entry = LiteWeights.entries.find { it.id == model.modelId }
-                if (entry == null) model else model.copy(abilities = entry.abilities)
+                if (entry == null) model else model.copy(abilities = entry.abilities, inputModalities = entry.inputs)
             })
         },
         assistants = settings.assistants.distinctBy { it.id }.map { assistant ->

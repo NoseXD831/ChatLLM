@@ -16,6 +16,7 @@ internal class LiteOutput(
 ) {
     var previous: List<Pair<String, JsonElement>> = emptyList()
     private val loop = LoopGuard()
+    private val numbered = NumberedLoop()
     private var reasoning = false
     private var text = false
     private var inside = implicit
@@ -57,7 +58,7 @@ internal class LiteOutput(
                 stopped = true
                 return
             }
-            emit(StreamChunk.TextDelta(id, delta))
+            emitText(delta)
             return
         }
         pending += delta
@@ -97,11 +98,17 @@ internal class LiteOutput(
         reasoning = false
     }
 
+    private suspend fun emitText(delta: String, end: Boolean = false) {
+        val visible = numbered.append(delta, end)
+        if (visible.isNotEmpty()) emit(StreamChunk.TextDelta(id, visible))
+        if (numbered.stopped) stopped = true
+    }
+
     private suspend fun flushText() {
         endThought()
         if (!text) emit(StreamChunk.TextStart(id))
         text = true
-        emit(StreamChunk.TextDelta(id, candidate.toString().trimStart()))
+        emitText(candidate.toString().trimStart())
         candidate.clear()
     }
 
@@ -125,7 +132,10 @@ internal class LiteOutput(
             throw MissingLiteAnswer(invalidCall = true)
         }
         if (candidate.isNotBlank()) flushText()
-        if (text) emit(StreamChunk.TextEnd(id))
+        if (text) {
+            emitText("", end = true)
+            emit(StreamChunk.TextEnd(id))
+        }
         if (!text) throw MissingLiteAnswer()
         return false
     }

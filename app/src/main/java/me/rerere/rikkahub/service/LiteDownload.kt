@@ -25,7 +25,7 @@ import org.koin.java.KoinJavaComponent.getKoin
 internal fun Settings.withLocalModels(available: List<LiteWeights>): Settings {
     val old = providers.find { it.id == liteId }
     val models = available.map { entry ->
-        old?.models?.firstOrNull { it.modelId == entry.id }?.copy(abilities = entry.abilities)
+        old?.models?.firstOrNull { it.modelId == entry.id }?.copy(abilities = entry.abilities, inputModalities = entry.inputs)
             ?: entry.model()
     }
     return when {

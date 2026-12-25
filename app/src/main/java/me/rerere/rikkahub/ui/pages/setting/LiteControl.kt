@@ -87,9 +87,10 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 throw e
             } catch (_: IllegalArgumentException) {
                 failure = R.string.lite_incompatible
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 ensureActive()
-                failure = R.string.lite_failed
+                val detail = LiteRuntime.status.value.failure
+                if (detail == null || e.message != detail) failure = R.string.lite_failed
             } catch (_: LinkageError) {
                 failure = R.string.lite_failed
             } finally {
@@ -206,7 +207,9 @@ internal fun LiteControl(vm: SettingVM, query: String) {
     if (failure != 0) Text(stringResource(failure), color=MaterialTheme.colorScheme.error)
     Text(stringResource(R.string.local_downloads), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.local_background), style = MaterialTheme.typography.bodySmall)
-    val shown = (catalog.filter { it.custom } + LiteWeights.entries).filter { item ->
+    val shown = (catalog.filter { it.custom } + LiteWeights.entries.map { entry ->
+        catalog.firstOrNull { it.sha == entry.sha } ?: entry
+    }).filter { item ->
         query.split(' ').all { "${item.label} LiteRT-LM".contains(it, ignoreCase=true) } || downloading == item
     }
     if (shown.isEmpty()) Text(stringResource(R.string.lite_no_match))
@@ -275,7 +278,8 @@ internal fun LiteControl(vm: SettingVM, query: String) {
                 }
             }
             if (expanded) Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(when (weight.thinking) {
+                if (weight.vision) Text(stringResource(R.string.lite_vision))
+                if (!weight.vision || weight.thinking != LiteThinking.NONE) Text(stringResource(when (weight.thinking) {
                     LiteThinking.ALWAYS -> R.string.lite_always
                     LiteThinking.OPTIONAL -> R.string.lite_optional
                     LiteThinking.NONE -> R.string.lite_text

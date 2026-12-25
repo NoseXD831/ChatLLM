@@ -20,6 +20,7 @@ data class LiteWeights(
     val thinking: LiteThinking = LiteThinking.NONE,
     val gated: Boolean = false,
     val heavy: Boolean = false,
+    val vision: Boolean = false,
 ) {
     companion object {
         val QWEN_SMALL = LiteWeights("Qwen3-0.6B · INT4", "Qwen3-0.6B", "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
@@ -48,9 +49,12 @@ data class LiteWeights(
             "7552c685cecd29145f92e7ba3b0f075eecdc5d2c5c15f45fda1e7bc9bda7d183", LiteThinking.ALWAYS, heavy = true)
         val GEMMA_4 = LiteWeights("Gemma 4 E2B", "gemma-4-E2B-it-litert-lm", "c6a1202a829ddd234650c1adaebfa7215c935c8b",
             "gemma-4-E2B-it.litertlm", 2481831936L,
-            "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", heavy = true)
+            "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", heavy = true, vision = true)
         val entries = listOf(QWEN_SMALL, QWEN_17_Q4, QWEN_17_Q8, GEMMA_3, MINI, QWEN_25, DEEPSEEK, QWEN_4B, GEMMA_4)
-        fun all(dir: File) = entries + importedWeights(dir)
+        fun all(dir: File) = (entries + importedWeights(dir)).map { entry ->
+            val vision = entry.visionProfile(dir).tokens > 0
+            if (vision == entry.vision) entry else entry.copy(vision = vision)
+        }
     }
 
     val custom get() = repo.isEmpty()
@@ -62,14 +66,17 @@ data class LiteWeights(
         if (thinking == LiteThinking.OPTIONAL) add(ModelAbility.REASONING)
     }
 
+    val inputs get() = if (vision) listOf(Modality.TEXT, Modality.IMAGE) else listOf(Modality.TEXT)
+
     fun model() = Model(
+        inputModalities = inputs,
         modelId = id,
         displayName = if (custom) "$label · LiteRT-LM" else id,
         abilities = abilities,
         contextLength = 4096
     )
 
-    fun file(dir: File) = File(dir, if (this == QWEN_SMALL) "qwen3-$sha.litertlm" else "$sha.litertlm")
+    fun file(dir: File) = File(dir, if (sha == QWEN_SMALL.sha) "qwen3-$sha.litertlm" else "$sha.litertlm")
     fun installed(dir: File) = file(dir).length() == bytes
     fun thinks(level: me.rerere.ai.core.ReasoningLevel) =
         thinking == LiteThinking.ALWAYS || (thinking == LiteThinking.OPTIONAL && level.isEnabled)

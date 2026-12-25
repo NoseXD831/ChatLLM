@@ -21,6 +21,7 @@ data class LiteStatus(
     val recovered: Boolean = false,
     val loading: Boolean = false,
     val ready: Boolean = false,
+    val vision: Boolean = false,
     val running: Boolean = false,
     val loadMs: Long? = null,
     val beforeKiB: Int? = null,
@@ -49,10 +50,12 @@ object LiteRuntime {
         context.registerComponentCallbacks(object : android.content.ComponentCallbacks2 {
             override fun onConfigurationChanged(config: android.content.res.Configuration) = Unit
             override fun onLowMemory() {
-                scope.launch { lock.withLock { release() } }
+                val target = state.value
+                scope.launch { lock.withLock { if (state.value.weight == target.weight) release() } }
             }
             override fun onTrimMemory(level: Int) {
-                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onLowMemory()
+                if (level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onLowMemory()
             }
         })
         watchingMemory = true
@@ -151,17 +154,41 @@ object LiteRuntime {
         }
     }
 
-    private fun initialize(context: Context, weight: LiteWeights, file: java.io.File, gpu: Boolean): Engine {
+    private fun spanish(context: Context) = context.resources.configuration.locales[0].language == "es"
+
+    private suspend fun initialize(
+        context: Context, weight: LiteWeights, file: java.io.File, gpu: Boolean, vision: Boolean = false
+    ): Engine {
+        val manager = context.getSystemService(android.app.ActivityManager::class.java)
         val memory = android.app.ActivityManager.MemoryInfo()
-        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(memory)
-        val reserve = if (weight.heavy || gpu) 1024L else 512L
-        check(!memory.lowMemory && memory.availMem > weight.bytes + maxOf(memory.threshold, reserve * 1048576)) {
-            "Insufficient available RAM"
+        if (manager != null) {
+            for (attempt in 0..2) {
+                manager.getMemoryInfo(memory)
+                val required = requiredRam(weight, memory.threshold, gpu, vision)
+                if (!memory.lowMemory && memory.availMem >= required) break
+                if (attempt == 2 || gpu) {
+                    throw LiteLoadFailure(memoryNotice(memory.availMem, required, spanish(context)))
+                }
+                delay(400)
+            }
         }
-        val cache = context.cacheDir.resolve("litert-lm/${weight.sha}/${if (gpu) "gpu" else "cpu"}").apply { mkdirs() }
+        val mode = if (gpu) "gpu" else "cpu"
+        val cache = context.cacheDir.resolve("litert-lm/${weight.sha}/$mode" + if (vision) "-vision" else "")
+        cache.mkdirs()
         ExperimentalFlags.enableBenchmark = true
-        val next = Engine(EngineConfig(modelPath=file.absolutePath, backend=if (gpu) Backend.GPU() else Backend.CPU(),
-            maxNumTokens=4096, cacheDir=cache.absolutePath))
+        val visionBackend = when {
+            !vision -> null
+            weight.visionProfile(context.noBackupFilesDir).gpuOnly -> Backend.GPU()
+            else -> Backend.CPU()
+        }
+        val next = Engine(EngineConfig(
+            modelPath = file.absolutePath,
+            backend = if (gpu) Backend.GPU() else Backend.CPU(),
+            visionBackend = visionBackend,
+            maxNumImages = if (vision) 1 else null,
+            maxNumTokens = 4096,
+            cacheDir = cache.absolutePath
+        ))
         try {
             next.initialize()
         } catch (e: Throwable) {
@@ -190,14 +217,19 @@ object LiteRuntime {
 
     suspend fun load(context: Context, weight: LiteWeights) = run(context, weight) { _, _ -> }
 
-    private suspend fun run(context: Context, weight: LiteWeights, generate: suspend (Engine, Boolean) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun run(
+        context: Context,
+        weight: LiteWeights,
+        vision: Boolean = false,
+        generate: suspend (Engine, Boolean) -> Unit
+    ) = withContext(Dispatchers.IO) {
         lock.withLock {
             idle?.cancel()
             val start = elapsedRealtime()
             val options = preferences(context)
             val gpu = if (options.getBoolean("auto", false)) options.getBoolean("best-${weight.sha}", false)
                 else gpuEnabled(context)
-            if (weight != state.value.weight || gpu != state.value.gpu) release()
+            if (weight != state.value.weight || gpu != state.value.gpu || vision && !state.value.vision) release()
             val warm = engine != null
             try {
                 if (!warm) {
@@ -205,15 +237,17 @@ object LiteRuntime {
                     val file = weight.file(context.noBackupFilesDir)
 
                     val prefs = context.getSharedPreferences("lite-metrics", 0)
-                    state.value = LiteStatus(weight=weight, gpu=gpu, loading=true, beforeKiB=Debug.getPss().toInt(),
+                    state.value = LiteStatus(weight=weight, gpu=gpu, vision=vision, loading=true, beforeKiB=Debug.getPss().toInt(),
                         first=!prefs.contains(file.name))
-                    check(weight.installed(context.noBackupFilesDir))
+                    if (!weight.installed(context.noBackupFilesDir)) throw LiteLoadFailure(
+                        if (spanish(context)) "Falta el modelo o la descarga está incompleta." else "Missing or incomplete model file."
+                    )
                     val next = try {
-                        initialize(context, weight, file, gpu)
+                        initialize(context, weight, file, gpu, vision)
                     } catch (e: Throwable) {
                         if (!gpu || e is CancellationException || (e !is Exception && e !is LinkageError)) throw e
                         ensureActive()
-                        val cpu = initialize(context, weight, file, false)
+                        val cpu = initialize(context, weight, file, false, vision)
                         options.edit().putBoolean("gpu", false).putBoolean("best-${weight.sha}", false).apply()
                         state.value = state.value.copy(gpu = false, recovered = true)
                         cpu
@@ -226,12 +260,24 @@ object LiteRuntime {
                 ensureActive()
                 generate(checkNotNull(engine), warm)
             } catch (e: Throwable) {
-                if (e !is CancellationException && state.value.gpu && engine != null) {
-                    options.edit().putBoolean("gpu", false).putBoolean("best-${weight.sha}", false).apply()
+                val loading = state.value.loading
+                if (e !is CancellationException && engine != null && e !is MissingLiteAnswer) {
+                    if (state.value.gpu) {
+                        options.edit().putBoolean("gpu", false).putBoolean("best-${weight.sha}", false).apply()
+                    }
                     release()
                 }
-                state.value = state.value.copy(loading=false, running=false,
-                    failure=if (e is CancellationException) null else e.javaClass.simpleName, totalMs=elapsedRealtime()-start)
+                val es = spanish(context)
+                val error = when {
+                    e is CancellationException || e is MissingLiteAnswer -> null
+                    e is LiteLoadFailure -> e.message
+                    e is OutOfMemoryError -> if (es) "Android agotó la memoria. Prueba con un modelo menor." else "Out of memory. Try a smaller model."
+                    loading && vision -> if (es) "LiteRT no pudo iniciar la visión para este modelo." else "LiteRT could not initialize vision for this model."
+                    loading -> if (es) "LiteRT no pudo abrir el modelo. Comprueba el archivo y el espacio disponible." else "LiteRT could not open the model. Check the file and free storage."
+                    else -> if (es) "Falló la generación local. El motor se reiniciará al reintentar." else "Local generation failed. The engine will reload on retry."
+                }
+                state.value = state.value.copy(loading = false, running = false, failure = error, totalMs = elapsedRealtime() - start)
+                if (error != null && (loading || e is LinkageError || e is OutOfMemoryError)) throw LiteLoadFailure(error)
                 throw e
             } finally {
                 scheduleRelease(context.applicationContext)
@@ -248,9 +294,34 @@ object LiteRuntime {
         val results = messages.takeLastWhile { it.role != MessageRole.USER }
             .flatMap { it.parts }.filterIsInstance<UIMessagePart.Tool>().filter { it.isExecuted }
         val result = results.lastOrNull()
+        val spanish = spanish(context)
+        val current = messages.lastOrNull { it.role == MessageRole.USER }
+        val images = current?.parts?.filterIsInstance<UIMessagePart.Image>().orEmpty()
+        require(images.size <= 1) {
+            if (spanish) "Adjunta una imagen por mensaje local." else "Attach one image per local message."
+        }
+        require(images.isEmpty() || weight.vision) {
+            if (spanish) "El modelo elegido solo admite texto." else "The selected model only accepts text."
+        }
+        val image = images.firstOrNull()?.let {
+            withContext(Dispatchers.IO) {
+                try {
+                    readLiteImage(context.filesDir.resolve("upload"), it.url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error(if (spanish) "No se pudo leer la imagen. Adjunta una foto local de hasta 32 MiB."
+                        else "Unable to read image. Attach a local photo up to 32 MiB.")
+                }
+            }
+        }
         val turns = messages.mapNotNull { msg ->
             val text = msg.parts.filterIsInstance<UIMessagePart.Text>().joinToString("\n") { it.text }
-            if (text.isBlank()) null else msg.role to text
+            when {
+                text.isNotBlank() -> msg.role to text
+                msg === current && image != null -> msg.role to if (spanish) "Describe la imagen." else "Describe the image."
+                else -> null
+            }
         }
         val system = if (retry && !repair) {
             if (context.resources.configuration.locales[0].language == "es")
@@ -262,7 +333,6 @@ object LiteRuntime {
         val lastRequest = dialogue.indexOfLast { it.first == MessageRole.USER }
         require(lastRequest >= 0)
         val chat = dialogue.take(lastRequest + 1)
-        val spanish = context.resources.configuration.locales[0].language == "es"
         val request = chat.last().second + if (!repair) "" else if (spanish)
             "\nCorrige la llamada inválida. Solo puedes usar estos nombres exactos: ${params.tools.joinToString { it.name }}. Si no necesitas herramientas, responde en español sin JSON. La app pide la aprobación."
         else "\nCorrect the invalid call. Only use: ${params.tools.joinToString { it.name }}. Answer in plain text if no tool is needed. The app requests approval."
@@ -278,11 +348,12 @@ object LiteRuntime {
                 data.take(1800) + if (data.length > 1800) " [truncated]" else ""
         }
         val desired = (params.maxTokens ?: if (thinking) 2048 else 512).coerceIn(1, 2048)
-        val window = localWindow(system, prompt, if (retry) emptyList() else chat.dropLast(1), desired, spanish)
+        val imageTokens = if (image == null) 0 else weight.visionProfile(context.noBackupFilesDir).tokens.coerceAtMost(4096)
+        val window = localWindow(system, prompt, if (retry) emptyList() else chat.dropLast(1), desired, spanish, imageTokens)
         val history = window.history.map { (role, text) ->
             if (role == MessageRole.USER) Message.user(text) else Message.model(text)
         }
-        run(context, weight) { loaded, warm ->
+        run(context, weight, vision = image != null) { loaded, warm ->
             state.value = state.value.copy(running=true, ttftMs=null, totalMs=null, speed=null,
                 failure=null, warm=warm, endKiB=null)
             val outputLimit = window.output
@@ -303,7 +374,7 @@ object LiteRuntime {
             )
             loaded.createConversation(config).use { session ->
                 try {
-                    session.sendMessageStream(prompt).takeWhile { chunk ->
+                    session.sendMessageStream(liteContents(prompt, image)).takeWhile { chunk ->
                         if (thinking) chunk.channels["thought"]?.takeIf { it.isNotEmpty() }?.let { stream.accept(it, true) }
                         val delta = chunk.contents.toString()
                         if (delta.isNotEmpty()) {
@@ -349,6 +420,18 @@ internal class LiteProvider(private val context: Context) : Provider<ProviderSet
                                     params: TextGenerationParams): Flow<StreamChunk> = channelFlow {
         val id = Uuid.random().toString()
         val spanish = context.resources.configuration.locales[0].language == "es"
+        val user = messages.lastOrNull { it.role == MessageRole.USER }
+        if (user != null && !user.isSynthetic && user.parts.all { it is UIMessagePart.Text } &&
+            messages.takeLastWhile { it !== user }.none { it.getTools().isNotEmpty() }) {
+            val question = (user.parts.lastOrNull() as? UIMessagePart.Text)?.text.orEmpty()
+            precisePi(question)?.let { digits ->
+                send(StreamChunk.TextStart(id))
+                send(StreamChunk.TextDelta(id, digits))
+                send(StreamChunk.TextEnd(id))
+                send(StreamChunk.Finish("stop", id, params.model.modelId))
+                return@channelFlow
+            }
+        }
         var repair = false
         for (attempt in 0..1) {
             val retry = attempt == 1

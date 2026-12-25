@@ -21,8 +21,10 @@ internal fun localWindow(
     history: List<Pair<MessageRole, String>>,
     desired: Int,
     spanish: Boolean,
+    imageTokens: Int = 0,
 ): LocalWindow {
-    val remaining = 4096 - 192 - localCost(system) - localCost(prompt)
+    require(imageTokens in 0..4096)
+    val remaining = 4096 - 192 - imageTokens - localCost(system) - localCost(prompt)
     require(remaining >= minOf(desired, 128)) {
         if (spanish) "Mensaje o instrucciones demasiado largos. Acorta el texto o reduce las herramientas."
         else "Message or instructions too long. Shorten the text or reduce the enabled tools."
@@ -63,5 +65,46 @@ internal class LoopGuard {
                 tail.regionMatches(start, tail, start - n * 2, n)) return true
         }
         return false
+    }
+}
+
+// A changing list index defeats the ordinary repeated-substring check.
+internal class NumberedLoop {
+    private val item = Regex("""\s*\d{1,5}[.)]\s+(.{10,})""")
+    private var lastItem: String? = null
+    private var copies = 0
+    private var line = ""
+    private var buffered = false
+    var stopped = false
+        private set
+
+    fun append(chunk: String, end: Boolean = false): String = buildString {
+        if (stopped) return@buildString
+        var start = 0
+        while (start < chunk.length || end && buffered) {
+            val newline = chunk.indexOf('\n', start)
+            val segment = if (newline < 0) chunk.substring(start) else chunk.substring(start, newline)
+            line += segment
+            if (!buffered) append(segment)
+            if (line.length > 512) {
+                if (buffered) append(line)
+                buffered = false
+                line = line.takeLast(512)
+            }
+            if (newline < 0 && !end) break
+            val body = item.matchEntire(line.trim())?.groupValues?.get(1)
+            if (body != null && body == lastItem) copies++ else copies = if (body == null) 0 else 1
+            if (copies >= 3) {
+                stopped = true
+                break
+            }
+            if (buffered) append(line)
+            if (newline >= 0) append('\n')
+            line = ""
+            lastItem = body
+            buffered = copies == 2
+            if (newline < 0) break
+            start = newline + 1
+        }
     }
 }

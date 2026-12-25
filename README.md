@@ -1,12 +1,22 @@
 # ChatLLM
 
-Cliente Android para conversar con proveedores externos o ejecutar un modelo de texto en el teléfono.
+Cliente Android para conversar con proveedores externos o ejecutar modelos de texto y visión en el teléfono.
 
 **[Descargar APK 3.4.2 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.2-arm64.apk)**
 
 [Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.0](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-Apt-arm64.apk)
 
 El APK de prueba requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
+
+## Visión local y carga de modelos en 3.4.3
+
+1. En **Configuración → Proveedores → Local**, abre Gemma 4 E2B. Si ya está instalado, conserva la descarga. Los modelos con visión muestran **Texto e imágenes** en su ficha.
+2. Elige Gemma en el chat. Puedes enviar la pregunta directamente. **Cargar en memoria** es opcional.
+3. Toca **+** y adjunta una imagen del teléfono de hasta 32 MiB. Puedes preguntar por una foto o una captura. Si omites la pregunta, la app pide una descripción. Vuelve a adjuntar la imagen si necesitas examinarla en otro turno.
+
+La primera foto puede tardar más mientras se inicia el componente visual. El chat local procesa la imagen en el dispositivo y prescinde del OCR externo automático. Las herramientas de red conservan sus permisos independientes. Si Android informa de poca memoria, la app indica la RAM libre y el margen de carga. Prueba CPU y cierra otras aplicaciones si hace falta.
+
+Las peticiones directas de hasta 1000 cifras de π se calculan localmente. «40 cifras» incluye el 3 inicial y «40 decimales» empieza a contar después del punto. ChatLLM también detecta listas que repiten la misma línea cambiando solo el índice.
 
 ## Instalación de la versión 3.4.2
 
@@ -34,7 +44,7 @@ Para actualizar, conserva la instalación anterior y mantén Play Protect activa
 
 **Google LiteRT-LM 0.21.0 sustituye a Ollama y llama.cpp** como único motor local. Se retiraron sus gestores, bibliotecas nativas y controles de aceleración. La búsqueda web externa de Ollama sigue disponible como servicio independiente.
 
-- El catálogo incluye [nueve variantes de texto](LITERT-LM.md) para CPU o GPU, con una ventana de 4096 tokens entre entrada y respuesta. Esta versión local no admite imágenes ni aceleración por NPU.
+- El catálogo incluye [nueve variantes de LiteRT-LM](LITERT-LM.md) para CPU o GPU. El contexto de 4096 tokens se reparte entre las instrucciones, el historial, la pregunta, la imagen y la respuesta.
 - DeepSeek R1 separa el razonamiento de la respuesta en mensajes nuevos aunque solo emita `</think>`. Usa la flecha del bloque de razonamiento para abrirlo o cerrarlo.
 - Si LiteRT termina sin respuesta, ChatLLM reintenta una vez sin historial ni herramientas. Si inventa una herramienta como Clawd, puede corregir la llamada una vez con las herramientas autorizadas del paso. Desactiva el razonamiento opcional durante ese intento. El razonamiento fijo de DeepSeek se conserva. La marca de fin de texto detiene la generación de turnos ficticios.
 - Los modelos locales pueden solicitar herramientas con un objeto JSON completo en la respuesta final, con o sin etiquetas de llamada. Una petición válida de `workspace_shell` usa la tarjeta de terminal habitual. El contenido de «Pensando» nunca ejecuta comandos.
@@ -50,7 +60,7 @@ Para actualizar, conserva la instalación anterior y mantén Play Protect activa
 
 En **Configuración → Proveedores → Local**, elige CPU o GPU y toca **Importar modelo .litertlm**. Selecciona un archivo de confianza desde el almacenamiento del teléfono. ChatLLM hace una copia privada, libera el modelo activo y prueba una generación breve antes de registrar el nuevo archivo. Si la prueba falla con GPU, puedes volver a intentarlo con CPU.
 
-Los modelos propios aparecen al principio de la lista. Los archivos idénticos se reconocen aunque tengan otro nombre. Eliminar una copia local conserva el archivo original. La importación admite chat de texto con LiteRT-LM. Cambiar la extensión de un GGUF no lo convierte en un modelo compatible.
+Los modelos propios aparecen al principio de la lista. Los archivos idénticos se reconocen aunque tengan otro nombre. Eliminar una copia local conserva el archivo original. LiteRT-LM comprueba las modalidades del archivo instalado. Cambiar la extensión de un GGUF no lo convierte en un modelo compatible.
 
 ## Cómo probar el modelo local
 

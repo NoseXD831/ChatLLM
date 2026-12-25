@@ -19,6 +19,7 @@
     <string name="lite_backend">CPU is the default. GPU requires a compatible driver. If loading fails, switch back to CPU. Use the light bulb in chat to choose a reasoning level on supported models.</string>
     <string name="lite_always">Always thinks</string>
     <string name="lite_optional">Optional thinking</string>
+    <string name="lite_vision">Text and images · One image per message</string>
     <string name="lite_text">Text</string>
     <string name="lite_no_match">No matching local models</string>
     <string name="lite_installed">Installed</string>

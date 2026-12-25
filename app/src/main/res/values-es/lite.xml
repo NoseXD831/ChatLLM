@@ -19,6 +19,7 @@
     <string name="lite_backend">CPU es la opción inicial. GPU requiere un controlador compatible. Si falla, vuelve a CPU. Usa la bombilla en el chat para elegir el nivel de razonamiento en modelos compatibles.</string>
     <string name="lite_always">Razonamiento fijo</string>
     <string name="lite_optional">Razonamiento opcional</string>
+    <string name="lite_vision">Texto e imágenes · Una imagen por mensaje</string>
     <string name="lite_text">Texto</string>
     <string name="lite_no_match">Sin modelos locales para esta búsqueda</string>
     <string name="lite_installed">Instalado</string>

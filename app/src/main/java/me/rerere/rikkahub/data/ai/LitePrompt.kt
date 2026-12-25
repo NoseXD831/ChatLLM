@@ -61,9 +61,9 @@ internal fun canContinueLiteCheck(results: List<UIMessagePart.Tool>): Boolean {
 internal fun liteReplyGuide(spanish: Boolean, tools: List<Tool> = emptyList(), afterTool: Boolean = false): String {
     val guide = if (spanish) {
         "Responde directamente en español salvo que te pidan otro idioma. " +
-            "Habla con el usuario sin explicar cómo preparar la respuesta. Si te saluda, salúdalo brevemente. "
+            "Habla con el usuario sin explicar cómo preparar la respuesta. Sé breve y respeta la cantidad y el formato solicitados. Si piden un número, escríbelo una sola vez. "
     } else {
-        "Reply directly in English unless asked otherwise. Keep greetings brief."
+        "Reply directly in English unless asked otherwise. Be concise. Respect the requested count and format. Give a single number only once. "
     }
     if (afterTool) return guide + if (spanish)
         "Resume el resultado en español sin JSON. Informa de errores o rechazos. No pidas otra confirmación."

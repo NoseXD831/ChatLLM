@@ -24,6 +24,15 @@ class LiteOutputTest {
         events
     }
 
+    @Test fun repeatedListStopsBeforeThirdDuplicateInStream() {
+        val lines = (1..10).joinToString("\n") { "$it. 3.141592653589793" }
+        val events = decode(lines, implicit = false)
+        val text = events.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text }
+        assertEquals(lines.lines().take(2).joinToString("\n") + "\n", text)
+        assertEquals(1, events.filterIsInstance<StreamChunk.TextEnd>().size)
+        assertFalse(events.any { it is StreamChunk.ToolCallStart })
+    }
+
     @Test fun splitCloseAndNoOpeningTag() {
         val events = decode("draft$call</think>\nHola")
         assertEquals("Hola", events.filterIsInstance<StreamChunk.TextDelta>().joinToString("") { it.text })
