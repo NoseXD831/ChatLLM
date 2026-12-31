@@ -234,7 +234,15 @@ class OAuthHttpClient(
             .header("Accept", "application/json")
             .post(form)
             .build()
-        json.decodeFromString(DeviceAuthorization.serializer(), execute(httpRequest))
+        val body = executeRaw(httpRequest).use { response ->
+            val text = response.body.string()
+            deviceError(text)?.let { throw DeviceAuthorizationException(it, "Device authorization refused") }
+            if (!response.isSuccessful) throw IOException("OAuth HTTP ${response.code}")
+            text
+        }
+        json.decodeFromString(DeviceAuthorization.serializer(), body).also {
+            require(it.deviceCode.isNotBlank() && it.expiresIn > 0)
+        }
     }
 
     /**
@@ -267,9 +275,7 @@ class OAuthHttpClient(
                 executeRaw(httpRequest).use { it.code to it.body.string() }
             }
             // GitHub also returns RFC 8628 errors with HTTP 200.
-            val error = runCatching {
-                json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
-            }.getOrNull()
+            val error = deviceError(body)
             if (error == null && code in 200..299) {
                 return json.decodeFromString(TokenResponse.serializer(), body)
             }
@@ -280,12 +286,16 @@ class OAuthHttpClient(
                 "expired_token" -> throw DeviceAuthorizationException(error, "Device code expired")
                 else -> throw DeviceAuthorizationException(
                     error ?: "http_$code",
-                    "HTTP $code for ${request.tokenEndpoint}: ${body.take(300)}",
+                    "Device authorization HTTP $code",
                 )
             }
         }
         throw DeviceAuthorizationException("expired_token", "Device code expired")
     }
+
+    private fun deviceError(body: String): String? = runCatching {
+        json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
 
     private suspend fun postToken(tokenEndpoint: String, body: RequestBody): TokenResponse {
         val request = Request.Builder()

@@ -127,6 +127,9 @@ internal class McpSessionRegistry(
             }
 
             val mustReconnect = !hasSameConnectionParameters(existing.config, newConfig)
+            if (existing.config.serverUrl != newConfig.serverUrl ||
+                existing.config.commonOptions.headers != newConfig.commonOptions.headers
+            ) oauthCoordinator.forget(newConfig.id)
             existing.config = newConfig
             if (mustReconnect) {
                 appScope.launch { addClient(newConfig) }
@@ -230,6 +233,13 @@ internal class McpSessionRegistry(
             session.connectedConfig = null
             oldClient?.let { closeClient(it, config.commonOptions.name) }
 
+            if (McpConnector.from(config.serverUrl) != null && config.canUseOAuth() &&
+                config.commonOptions.oauth?.isAuthorized != true
+            ) {
+                statusStore.update(config.id, McpStatus.NeedsAuthorization)
+                return@withLock ConnectResult.NeedsAuthorization
+            }
+
             val sdkClient = createSdkClient(config)
             val transport = createTransport(config)
             installTransportCallbacks(config, sdkClient, transport)
@@ -270,6 +280,7 @@ internal class McpSessionRegistry(
 
     private suspend fun syncSession(session: McpSession) {
         val config = session.config
+        if (statusStore.status.value[config.id] == McpStatus.Authorizing) return
         if (session.client == null) {
             addClient(config)
             return

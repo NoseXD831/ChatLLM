@@ -25,17 +25,24 @@ class OAuthLoopbackCallbackServerTest {
                 assertEquals(400, response.code)
             }
 
+            for (invalid in listOf("state=expected-state&state=another&code=abc",
+                "state=expected-state&code=one&code=two", "state=expected-state&code=abc&error=denied",
+                "state=expected-state&code=abc&iss=a&iss=b")) {
+                execute("${session.redirectUri}?$invalid").use { assertEquals(400, it.code) }
+            }
+
             val callbackAndClose = async(Dispatchers.IO) {
                 session.awaitCallback(2.seconds).also { session.close() }
             }
             withContext(Dispatchers.IO) {
-                execute("${session.redirectUri}?code=auth-code&state=expected-state").use { response ->
+                execute("${session.redirectUri}?code=auth-code&state=expected-state&iss=https%3A%2F%2Fexample.org").use { response ->
                     assertEquals(200, response.code)
-                    assertTrue(response.body.string().contains("Authorization complete"))
+                    assertTrue(response.body.string().contains("Authorization received"))
                 }
             }
 
             val callback = callbackAndClose.await()
+            assertEquals("https://example.org", callback?.issuer)
             assertEquals("auth-code", callback?.code)
             assertEquals("expected-state", callback?.state)
             assertFalse(callback?.error != null)

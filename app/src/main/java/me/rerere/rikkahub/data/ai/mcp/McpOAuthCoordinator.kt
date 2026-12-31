@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,17 +20,10 @@ import me.rerere.oauth.OAuthLoopbackCallbackServer
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 private const val TAG = "McpOAuthCoordinator"
 private const val TOKEN_REFRESH_LEEWAY_MS = 60_000L
-internal const val MCP_OAUTH_CALLBACK_PORT = 52_134
-internal const val MCP_OAUTH_CALLBACK_PATH = "/oauth/callback"
-internal const val MCP_OAUTH_REDIRECT_URI =
-    "http://localhost:$MCP_OAUTH_CALLBACK_PORT$MCP_OAUTH_CALLBACK_PATH"
-private val OAUTH_CALLBACK_TIMEOUT = 5.minutes
-
 /**
  * 负责 MCP OAuth 的授权、令牌刷新与持久化。
  *
@@ -44,6 +36,7 @@ internal class McpOAuthCoordinator(
     private val discoveryClient: McpOAuthDiscoveryClient,
     private val callbackServer: OAuthLoopbackCallbackServer,
     private val authorizationLauncher: OAuthAuthorizationLauncher,
+    private val reconnect: suspend (McpServerConfig) -> Unit,
     private val updateStatus: (Uuid, McpStatus) -> Unit,
 ) {
     private val authorizationJobs = ConcurrentHashMap<Uuid, Job>()
@@ -52,13 +45,31 @@ internal class McpOAuthCoordinator(
     val userCodes = MutableStateFlow<Map<Uuid, String>>(emptyMap())
 
     fun startAuthorization(config: McpServerConfig, context: Context, clientId: String = "", scope: String = "") {
+        if (!config.canUseOAuth()) return
         authorizationJobs.remove(config.id)?.cancel()
         userCodes.update { it - config.id }
-        val job = appScope.launch {
+        val job = appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             updateStatus(config.id, McpStatus.Authorizing)
             try {
                 if (isGitHubMcp(config.serverUrl)) authorizeGitHub(config, clientId, scope)
-                else authorize(config, context.applicationContext, clientId.trim())
+                else {
+                    val auth = McpBrowserOAuth(oauthClient, discoveryClient).authorize(
+                        config, clientId.trim(),
+                        openSession = { callbackServer.openSession(context.applicationContext, it) },
+                        launch = { url ->
+                            withContext(Dispatchers.Main) {
+                                authorizationLauncher.launch(context.applicationContext, url)
+                            }
+                        }
+                    )
+                    persistOAuthState(config, auth)
+                }
+                currentCoroutineContext().ensureActive()
+                val latest = settingsStore.settingsFlow.value.mcpServers.firstOrNull { it.id == config.id }
+                if (latest != null && latest.canUseOAuth() && latest.connectionKey() == config.connectionKey()) {
+                    // Re-authorizing can yield the same token. Settings may therefore emit no change.
+                    reconnect(latest)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -74,6 +85,11 @@ internal class McpOAuthCoordinator(
                     e.message == "S256 PKCE unavailable" -> R.string.auth_pkce
                     e.message == "Invalid client" -> R.string.auth_identifier
                     e.message == "GitHub issuer" -> R.string.auth_identity
+                    e.message == "OAuth identity" -> R.string.mcp_bad_issuer
+                    e.message == "OAuth denied" -> R.string.mcp_oauth_denied
+                    e is android.content.ActivityNotFoundException -> R.string.mcp_no_browser
+                    e.message == "OAuth registration" -> R.string.mcp_registration_failed
+                    e.message == "OAuth exchange" -> R.string.mcp_token_failed
                     e.message == "GitHub scope" -> R.string.auth_scope_invalid
                     e.message == "No protected resource metadata" -> R.string.auth_discovery
                     isGitHubMcp(config.serverUrl) -> R.string.github_auth_failed
@@ -88,6 +104,7 @@ internal class McpOAuthCoordinator(
         job.invokeOnCompletion {
             if (authorizationJobs.remove(config.id, job)) userCodes.update { it - config.id }
         }
+        job.start()
     }
 
     fun cancelAuthorization(configId: Uuid) {
@@ -147,6 +164,7 @@ internal class McpOAuthCoordinator(
                 persistOAuthState(config, updated)
                 config.clone(commonOptions = config.commonOptions.copy(oauth = updated))
             }.getOrElse {
+                currentCoroutineContext().ensureActive()
                 Log.w(TAG, "Token refresh failed for ${config.commonOptions.name}")
                 config
             }
@@ -157,7 +175,8 @@ internal class McpOAuthCoordinator(
         if (config.commonOptions.headers.any { it.first.equals("Authorization", ignoreCase = true) }) {
             return false
         }
-        if (isGitHubMcp(config.serverUrl) && looksUnauthorized(error)) return true
+        if (looksUnauthorized(error)) return true
+        if (config.commonOptions.oauth?.isAuthorized == true) return false
         return runCatching {
             val issuer = runCatching { discoveryClient.discoverProtectedResource(config.serverUrl) }
                 .getOrNull()?.authorizationServers?.firstOrNull()
@@ -201,159 +220,19 @@ internal class McpOAuthCoordinator(
         ))
     }
 
-    private suspend fun authorize(config: McpServerConfig, context: Context, supplied: String) = withContext(Dispatchers.IO) {
-        val serverUrl = config.serverUrl
-        require(serverUrl.isNotBlank()) { "Missing server URL" }
-
-        // 部分服务器（如 Zomato）不提供 RFC 9728 元数据，按旧版规范退回到服务器 origin 作为授权服务器
-        val protectedResource = runCatching { discoveryClient.discoverProtectedResource(serverUrl) }
-            .onFailure { Log.i(TAG, "Protected resource discovery failed, fallback to server origin") }
-            .getOrNull()
-        val issuer = protectedResource?.authorizationServers?.firstOrNull()
-            ?: McpOAuthDiscoveryClient.serverOrigin(serverUrl)
-            ?: error("Missing authorization server")
-        require(validOAuthEndpoint(issuer, serverUrl))
-        val metadata = discoveryClient.discoverAuthorizationServer(issuer)
-        require(metadata.codeChallengeMethodsSupported?.contains("S256") != false) { "S256 PKCE unavailable" }
-        listOfNotNull(metadata.authorizationEndpoint, metadata.tokenEndpoint, metadata.registrationEndpoint)
-            .forEach { require(validOAuthEndpoint(it, serverUrl)) }
-        val authorizationEndpoint = metadata.authorizationEndpoint
-            ?: error("Missing authorization_endpoint")
-        val tokenEndpoint = metadata.tokenEndpoint
-            ?: error("Missing token_endpoint")
-        val scope = config.commonOptions.oauth?.scope
-            ?: protectedResource?.scopesSupported?.joinToString(" ")
-            ?: metadata.scopesSupported?.joinToString(" ")
-
-        val pkce = oauthClient.generatePkce()
-        val state = oauthClient.generateState()
-        val resource = McpOAuthDiscoveryClient.canonicalResource(serverUrl)
-        val callbackSession = callbackServer.openSession(context, state)
-        try {
-            val redirectUri = callbackSession.redirectUri
-            check(redirectUri == MCP_OAUTH_REDIRECT_URI) {
-                "Unexpected OAuth redirect URI"
-            }
-            val existing = config.commonOptions.oauth
-            val canReuseClient = existing?.redirectUri == redirectUri &&
-                existing.tokenEndpoint == tokenEndpoint && existing.authorizationEndpoint == authorizationEndpoint &&
-                existing.registrationEndpoint == metadata.registrationEndpoint && !existing.clientId.isNullOrBlank()
-            var clientId = existing?.clientId.takeIf { canReuseClient }
-            var clientSecret = existing?.clientSecret.takeIf { canReuseClient }
-            if (clientId?.startsWith("https://") == true && supplied.isEmpty()) {
-                // A URL identity must be explicitly supplied for this client, never inherited.
-                clientId = null
-                clientSecret = null
-            }
-            if (supplied.isNotEmpty()) {
-                require(validPublicClient(supplied, metadata.clientIdMetadataDocumentSupported)) { "Invalid client" }
-                clientId = supplied
-                clientSecret = null
-            }
-            if (clientId.isNullOrBlank()) {
-                val registrationEndpoint = metadata.registrationEndpoint
-                    ?: error("Dynamic registration unsupported and no client ID configured")
-                val registration = oauthClient.registerClient(
-                    registrationEndpoint = registrationEndpoint,
-                    request = OAuthHttpClient.ClientRegistrationRequest(
-                        clientName = config.commonOptions.name.ifBlank { "ChatLLM" },
-                        redirectUris = listOf(redirectUri),
-                        tokenEndpointAuthMethod = metadata.registrationAuthMethod(),
-                        scope = scope,
-                    ),
-                )
-                clientId = registration.clientId
-                clientSecret = registration.clientSecret
-            }
-
-            persistOAuthState(
-                config,
-                McpOAuthState(
-                    enabled = true,
-                    clientId = clientId,
-                    clientSecret = clientSecret,
-                    authorizationEndpoint = authorizationEndpoint,
-                    tokenEndpoint = tokenEndpoint,
-                    registrationEndpoint = metadata.registrationEndpoint,
-                    redirectUri = redirectUri,
-                    scope = scope,
-                )
-            )
-
-            val authorizationUrl = oauthClient.buildAuthorizationUrl(
-                OAuthHttpClient.AuthorizationRequest(
-                    authorizationEndpoint = authorizationEndpoint,
-                    clientId = clientId,
-                    redirectUri = redirectUri,
-                    pkce = pkce,
-                    state = state,
-                    scope = scope,
-                    resources = listOf(resource),
-                )
-            )
-            withContext(Dispatchers.Main) {
-                authorizationLauncher.launch(context, authorizationUrl)
-            }
-
-            val callback = callbackSession.awaitCallback(OAUTH_CALLBACK_TIMEOUT)
-                ?: error("OAuth timeout")
-            callback.error?.let { error(buildAuthorizationError(it, callback.errorDescription)) }
-            val code = callback.code ?: error("Missing authorization code")
-
-            val token = oauthClient.exchangeAuthorizationCode(
-                OAuthHttpClient.AuthorizationCodeTokenRequest(
-                    tokenEndpoint = tokenEndpoint,
-                    clientId = clientId,
-                    clientSecret = clientSecret,
-                    code = code,
-                    codeVerifier = pkce.verifier,
-                    redirectUri = redirectUri,
-                    resources = listOf(resource),
-                )
-            )
-            persistOAuthState(
-                config,
-                McpOAuthState(
-                    enabled = true,
-                    clientId = clientId,
-                    clientSecret = clientSecret,
-                    authorizationEndpoint = authorizationEndpoint,
-                    tokenEndpoint = tokenEndpoint,
-                    registrationEndpoint = metadata.registrationEndpoint,
-                    redirectUri = redirectUri,
-                    scope = token.scope ?: scope,
-                    accessToken = token.accessToken,
-                    refreshToken = token.refreshToken,
-                    expiresAt = computeExpiry(token.expiresIn),
-                )
-            )
-        } finally {
-            withContext(NonCancellable) {
-                callbackSession.close()
-            }
-        }
-    }
-
-    private fun buildAuthorizationError(error: String, description: String?): String =
-        if (description.isNullOrBlank()) "Authorization failed: $error" else "Authorization failed: $error ($description)"
-
     private suspend fun persistOAuthState(config: McpServerConfig, oauth: McpOAuthState?) {
+        currentCoroutineContext().ensureActive()
         settingsStore.update { old ->
             old.copy(
                 mcpServers = old.mcpServers.map { server ->
-                    if (server.id != config.id || server.serverUrl != config.serverUrl) server
+                    if (server.id != config.id || server.serverUrl != config.serverUrl ||
+                        (oauth != null && (!server.canUseOAuth() || server.commonOptions.oauth != config.commonOptions.oauth))
+                    ) server
                     else server.clone(commonOptions = server.commonOptions.copy(oauth = oauth))
                 }
             )
         }
     }
-
-    private fun computeExpiry(expiresIn: Long?): Long =
-        if (expiresIn != null && expiresIn > 0) {
-            System.currentTimeMillis() + expiresIn * 1000
-        } else {
-            0L
-        }
 
     private fun looksUnauthorized(error: Throwable): Boolean {
         val message = generateSequence(error) { it.cause }

@@ -2,8 +2,8 @@
   <string name="oauth_notification_channel_name">Autorización OAuth</string>
   <string name="oauth_notification_title">Autorización OAuth en curso</string>
   <string name="oauth_notification_text">Esperando la respuesta del navegador…</string>
-  <string name="oauth_callback_success_title">Autorización completada</string>
-  <string name="oauth_callback_success_message">La cuenta se ha conectado correctamente.</string>
+  <string name="oauth_callback_success_title">Autorización recibida</string>
+  <string name="oauth_callback_success_message">ChatLLM comprobará la conexión con el servidor.</string>
   <string name="oauth_callback_success_hint">Puedes cerrar esta pestaña y volver a ChatLLM.</string>
   <string name="oauth_callback_error_title">Error de autorización</string>
   <string name="oauth_callback_error_message">El proveedor rechazó la solicitud.</string>

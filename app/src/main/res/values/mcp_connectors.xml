@@ -1,0 +1,19 @@
+<resources>
+  <string name="mcp_connectors">Connectors</string>
+  <string name="mcp_connect">Connect</string>
+  <string name="mcp_connected_tools">Connected · Tools available: %1$d</string>
+  <string name="mcp_own_server">Other server · Enter URL</string>
+  <string name="mcp_connect_hint">Choose a service to sign in through its official site. You decide which tools to enable for each assistant.</string>
+  <string name="mcp_oauth_options">OAuth settings</string>
+  <string name="mcp_bad_issuer">The authorization server does not match this connector.</string>
+  <string name="mcp_no_browser">Open a browser on this phone to authorize the connection.</string>
+  <string name="mcp_registration_failed">The provider rejected automatic registration. Check its OAuth client requirements.</string>
+  <string name="mcp_token_failed">The provider did not issue a valid token. Reconnect and check the registered callback URL.</string>
+  <string name="mcp_github_register">Register an OAuth App on GitHub</string>
+  <string name="mcp_github_setup">One-time setup on GitHub. Enable Device Flow and enter only the public Client ID. This method does not use a callback. If the form requests one, use %1$s. Leave scopes empty for public data.</string>
+  <string name="mcp_github_open">Copy code and open GitHub</string>
+  <string name="mcp_github_wait">Requesting a code from GitHub…</string>
+  <string name="mcp_github_verify">Paste this code only on github.com/login/device. Check the app name and permissions before approving, then return to ChatLLM.</string>
+  <string name="mcp_github_consent">GitHub will ask for a code. Leave scopes empty for public data.</string>
+  <string name="mcp_oauth_denied">Authorization denied. You can reconnect when ready.</string>
+</resources>

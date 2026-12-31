@@ -1,0 +1,19 @@
+<resources>
+  <string name="mcp_connectors">Conectores</string>
+  <string name="mcp_connect">Conectar</string>
+  <string name="mcp_connected_tools">Conectado · Herramientas disponibles: %1$d</string>
+  <string name="mcp_own_server">Otro servidor · Ingresar URL</string>
+  <string name="mcp_connect_hint">Elige un servicio para autorizarlo en su página oficial. Tú decides qué herramientas habilitar en cada asistente.</string>
+  <string name="mcp_oauth_options">Opciones de OAuth</string>
+  <string name="mcp_bad_issuer">El servidor de autorización no coincide con el conector.</string>
+  <string name="mcp_no_browser">Necesitas un navegador en este teléfono para autorizar la conexión.</string>
+  <string name="mcp_registration_failed">El proveedor rechazó el registro automático. Revisa los requisitos de su cliente OAuth.</string>
+  <string name="mcp_token_failed">El proveedor no entregó un token válido. Vuelve a conectar y revisa la URL de retorno registrada.</string>
+  <string name="mcp_github_register">Registrar una OAuth App en GitHub</string>
+  <string name="mcp_github_setup">Configura GitHub una vez. Activa Enable Device Flow e introduce solo el Client ID público. Si el formulario exige una URL de retorno, usa %1$s. Este método no la utiliza. Deja los permisos vacíos para datos públicos.</string>
+  <string name="mcp_github_open">Copiar código y abrir GitHub</string>
+  <string name="mcp_github_wait">Solicitando un código a GitHub…</string>
+  <string name="mcp_github_verify">Pega este código solo en github.com/login/device. Revisa el nombre y los permisos antes de aprobar y vuelve a ChatLLM.</string>
+  <string name="mcp_github_consent">GitHub pedirá un código. Deja los permisos vacíos para datos públicos.</string>
+  <string name="mcp_oauth_denied">Autorización rechazada. Puedes volver a conectar cuando quieras.</string>
+</resources>

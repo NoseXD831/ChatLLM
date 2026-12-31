@@ -2,6 +2,25 @@
 
 Compilación de desarrollo basada en el código existente de RikkaHub. Se mantienen la licencia AGPL y los proveedores cloud. No se incluyen credenciales de servicios de prueba.
 
+## Conectores OAuth de 3.4.4
+
+En **Configuración → MCP → +**, ChatLLM ofrece [GitHub](https://github.com/github/github-mcp-server), [Notion](https://developers.notion.com/guides/mcp/get-started-with-mcp) y [Linear](https://linear.app/docs/mcp). Cada opción usa la URL HTTPS oficial de Streamable HTTP y comprueba el emisor. Si la dirección ya existe se reutiliza la ficha. Un servidor deshabilitado o con autorización manual se abre para edición.
+
+### GitHub desde el teléfono
+
+1. Si tu distribución todavía no tiene Client ID de GitHub, entra en [Registrar una OAuth App](https://github.com/settings/applications/new) desde las opciones del conector. Elige un nombre que reconozcas y usa la página del proyecto `https://github.com/NoseXD831/ChatLLM` como página principal. El formulario puede pedir una URL de retorno. La de ChatLLM es `http://localhost:52134/oauth/callback`. El flujo de dispositivo prescinde de esa URL.
+2. Activa **Enable Device Flow**. Guarda la aplicación y copia únicamente el **Client ID** público. Para datos públicos prueba primero con los permisos vacíos. No solicites acceso privado sin revisar los permisos de la [aplicación de GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
+3. En ChatLLM introduce el identificador y pulsa **Autorizar con OAuth**. Usa **Copiar código y abrir GitHub**. Comprueba el dominio, el nombre y los permisos. Tras aprobar en GitHub, vuelve a ChatLLM. Si el código caduca, inicia una nueva autorización.
+4. Para distribuir un APK con la identidad pública de tu proyecto, configura la variable de compilación `CHATLLM_GITHUB_MCP_CLIENT_ID` o la propiedad Gradle `chatllm.githubMcpClientId`. El valor queda incluido en el APK. Nunca incluyas un secreto, una credencial privada o el identificador de un cliente ajeno.
+
+### Validación
+
+La app lee el desafío Bearer, descubre los metadatos del recurso y del emisor y utiliza el navegador del sistema. Las respuestas ambiguas, estados ajenos y emisores incorrectos se rechazan. Se conservan las credenciales anteriores hasta que termina el intercambio. El navegador indica recepción de la respuesta. El estado **Conectado** requiere una sesión MCP y la sincronización de las herramientas.
+
+El cliente Kotlin consultó los metadatos públicos de los tres servicios sin iniciar sesión. GitHub anunció autorización de dispositivo, Notion y Linear anunciaron registro dinámico y S256. Las pruebas JVM incluyeron la autorización real en el entorno controlado de [simple-auth v1.29.0](https://github.com/modelcontextprotocol/python-sdk/tree/v1.29.0/examples/servers/simple-auth), el intercambio con PKCE, el rechazo de un verificador incorrecto y las operaciones `initialize`, `tools/list` y `tools/call` con `get_time`. El formulario de laboratorio se envió por HTTP. La interfaz de Android, las pestañas del navegador y las cuentas reales de los tres proveedores requieren validación en un teléfono.
+
+Referencias de implementación y pruebas en el [SDK oficial de TypeScript](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/clients/oauth.md), [MCP Inspector](https://github.com/modelcontextprotocol/inspector) y la [especificación de autorización MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization).
+
 ## Añadir un servidor
 
 * En Configuración → MCP agrega el nombre y la URL HTTPS completa del **endpoint** publicado por el administrador. Selecciona Streamable HTTP o SSE según la documentación. El dominio por sí solo no permite deducir una ruta ni un transporte arbitrarios. Guarda, habilita y revisa el estado. Antes de dar acceso al asistente comprueba el destino y las herramientas.
@@ -45,7 +64,7 @@ Desde el checkout de SearXNG, PYTHONPATH=. python3 /ruta/ChatLLM/tools/lab/searx
 Desde ChatLLM ejecuta la prueba y luego detén los tres procesos.
 
 ```sh
-CHATLLM_LAB=1 bash gradlew :app:testPlayDebugUnitTest --tests '*ControlledServicesTest' --rerun-tasks
+CHATLLM_LAB=1 bash gradlew :app:testPlayDebugUnitTest --tests '*ControlledServicesTest' --tests '*McpConnectorTest' --rerun-tasks
 ```
 
 La compilación :app:assemblePlayDebug y la selección de pruebas de app, ai y search finalizaron correctamente. Pasaron 346 pruebas. Se omitió optionalLocalInference para evitar usar modelos locales. El conjunto separado :oauth:testDebugUnitTest quedó fuera por falta de androidx.activity:activity:1.9.0 en la caché sin conexión. Las pruebas de integración de app sí ejecutaron el cliente OAuth. El emisor aceptó el verificador correcto y rechazó uno distinto con HTTP 400. El recurso protegido respondió a initialize con serverInfo. SearXNG devolvió la página de documentación con título, URL, fragmento y motor. No se validaron renovación, revocación ni OAuth propietario con esos servicios.

@@ -3,8 +3,8 @@
   <string name="oauth_notification_channel_name">OAuth authorization</string>
   <string name="oauth_notification_title">OAuth authorization in progress</string>
   <string name="oauth_notification_text">Waiting for the browser authorization callback…</string>
-  <string name="oauth_callback_success_title">Authorization complete</string>
-  <string name="oauth_callback_success_message">The account has been connected successfully.</string>
+  <string name="oauth_callback_success_title">Authorization received</string>
+  <string name="oauth_callback_success_message">ChatLLM will verify the connection with the server.</string>
   <string name="oauth_callback_success_hint">You can close this tab and return to ChatLLM.</string>
   <string name="oauth_callback_error_title">Authorization failed</string>
   <string name="oauth_callback_error_message">The authorization provider did not approve this request.</string>

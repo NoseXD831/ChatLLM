@@ -28,6 +28,7 @@ data class OAuthCallback(
     val state: String,
     val error: String?,
     val errorDescription: String?,
+    val issuer: String? = null,
 )
 
 /**
@@ -144,7 +145,9 @@ class OAuthLoopbackCallbackServer(
 
     private suspend fun handleCallback(call: ApplicationCall) {
         call.response.header(HttpHeaders.CacheControl, "no-store")
-        val state = call.request.queryParameters["state"]
+        call.response.header("Referrer-Policy", "no-referrer")
+        val params = call.request.queryParameters
+        val state = params.getAll("state")?.singleOrNull()
         val registration = state?.let(callbacks::get)
         if (state.isNullOrBlank() || registration == null) {
             call.respondText(
@@ -157,7 +160,9 @@ class OAuthLoopbackCallbackServer(
 
         val code = call.request.queryParameters["code"]
         val error = call.request.queryParameters["error"]
-        if (code.isNullOrBlank() && error.isNullOrBlank()) {
+        if (code.isNullOrBlank() == error.isNullOrBlank() || (code != null && error != null) ||
+            listOf("code", "error", "iss").any { (params.getAll(it)?.size ?: 0) > 1 }
+        ) {
             call.respondText(
                 text = invalidCallbackHtml(),
                 contentType = ContentType.Text.Html,
@@ -170,7 +175,8 @@ class OAuthLoopbackCallbackServer(
             code = code,
             state = state,
             error = error,
-            errorDescription = call.request.queryParameters["error_description"],
+            errorDescription = params["error_description"],
+            issuer = params["iss"],
         )
         val responseHtml = if (error == null) successHtml() else errorHtml()
         if (!registration.claimed.compareAndSet(false, true)) {
@@ -236,10 +242,10 @@ class OAuthLoopbackCallbackServer(
     private fun successHtml() = callbackPage(
         tone = "success",
         symbol = "&#10003;",
-        title = localizedString(R.string.oauth_callback_success_title, "Authorization complete"),
+        title = localizedString(R.string.oauth_callback_success_title, "Authorization received"),
         message = localizedString(
             R.string.oauth_callback_success_message,
-            "The account has been connected successfully.",
+            "Return to ChatLLM to check the connection.",
         ),
         hint = localizedString(
             R.string.oauth_callback_success_hint,

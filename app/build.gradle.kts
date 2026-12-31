@@ -19,6 +19,11 @@ if (hasFirebaseConfig) {
     pluginManager.apply("com.google.firebase.crashlytics")
 }
 
+// Optional public identity of this distribution. Device flow never needs a bundled secret.
+val githubMcpClientId = providers.gradleProperty("chatllm.githubMcpClientId")
+    .orElse(providers.environmentVariable("CHATLLM_GITHUB_MCP_CLIENT_ID")).orElse("").get().trim()
+require(githubMcpClientId.isEmpty() || githubMcpClientId.matches(Regex("[A-Za-z0-9]{16,32}")))
+
 android {
     namespace = "me.rerere.rikkahub"
     compileSdk {
@@ -30,10 +35,11 @@ android {
     defaultConfig {
         applicationId = "me.rerere.rikkahub"
         buildConfigField("boolean", "HAS_FIREBASE_CONFIG", hasFirebaseConfig.toString())
+        buildConfigField("String", "GITHUB_MCP_CLIENT_ID", "\"$githubMcpClientId\"")
         minSdk = 26
         targetSdk = 37
-        versionCode = 205
-        versionName = "3.4.3"
+        versionCode = 206
+        versionName = "3.4.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

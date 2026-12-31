@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.data.ai.mcp
 
-import android.util.Log
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -18,7 +19,7 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-private const val TAG = "McpOAuthDiscovery"
+
 
 /** MCP 授权规范特有的资源服务器与授权服务器元数据发现。 */
 internal class McpOAuthDiscoveryClient(
@@ -34,6 +35,7 @@ internal class McpOAuthDiscoveryClient(
         val resource: String? = null,
         @SerialName("authorization_servers") val authorizationServers: List<String> = emptyList(),
         @SerialName("scopes_supported") val scopesSupported: List<String>? = null,
+        @kotlinx.serialization.Transient val requestedScopes: List<String>? = null,
     )
 
     @Serializable
@@ -46,6 +48,7 @@ internal class McpOAuthDiscoveryClient(
         @SerialName("registration_endpoint") val registrationEndpoint: String? = null,
         @SerialName("scopes_supported") val scopesSupported: List<String>? = null,
         @SerialName("code_challenge_methods_supported") val codeChallengeMethodsSupported: List<String>? = null,
+        @SerialName("authorization_response_iss_parameter_supported") val expectsIssuer: Boolean = false,
         @SerialName("client_id_metadata_document_supported") val clientIdMetadataDocumentSupported: Boolean = false,
     )
 
@@ -55,17 +58,19 @@ internal class McpOAuthDiscoveryClient(
      */
     suspend fun discoverProtectedResource(serverUrl: String): ProtectedResourceMetadata =
         withContext(Dispatchers.IO) {
+            val challenge = probeChallenge(serverUrl)
             val candidates = buildList {
-                probeResourceMetadataUrl(serverUrl)?.let { add(it) }
+                challenge?.metadataUrl?.let { add(it) }
                 addAll(wellKnownProtectedResourceUrls(serverUrl))
             }.distinct()
             for (url in candidates) {
+                currentCoroutineContext().ensureActive()
                 if (!validOAuthEndpoint(url, serverUrl)) continue
                 val metadata = runCatching { getJson<ProtectedResourceMetadata>(url) }.getOrNull()
                 if (metadata != null && metadata.authorizationServers.isNotEmpty()) {
                     val target = metadata.resource?.let { canonicalResource(it) }
-                    if (target != null && target != canonicalResource(serverUrl)) continue
-                    return@withContext metadata
+                    if (target != canonicalResource(serverUrl)) continue
+                    return@withContext metadata.copy(requestedScopes = challenge?.scopes)
                 }
             }
             error("No protected resource metadata")
@@ -75,16 +80,19 @@ internal class McpOAuthDiscoveryClient(
     suspend fun discoverAuthorizationServer(issuer: String): AuthorizationServerMetadata =
         withContext(Dispatchers.IO) {
             for (url in wellKnownAuthorizationServerUrls(issuer)) {
+                currentCoroutineContext().ensureActive()
                 val metadata = runCatching { getJson<AuthorizationServerMetadata>(url) }.getOrNull()
                 if (metadata?.authorizationEndpoint != null && metadata.tokenEndpoint != null) {
-                    if (metadata.issuer != null && metadata.issuer != issuer) continue
+                    if (metadata.issuer != issuer) continue
                     return@withContext metadata
                 }
             }
             error("No authorization server metadata")
         }
 
-    private suspend fun probeResourceMetadataUrl(serverUrl: String): String? {
+    private data class McpChallenge(val metadataUrl: String?, val scopes: List<String>?)
+
+    private suspend fun probeChallenge(serverUrl: String): McpChallenge? {
         if (!validOAuthEndpoint(serverUrl, serverUrl)) return null
         val request = Request.Builder()
             .url(serverUrl)
@@ -94,8 +102,12 @@ internal class McpOAuthDiscoveryClient(
         return runCatching {
             executeRaw(request).use { response ->
                 if (response.code != 401) return null
-                val header = response.header("WWW-Authenticate") ?: return null
-                RESOURCE_METADATA_REGEX.find(header)?.groupValues?.getOrNull(1)
+                response.challenges().firstOrNull { it.scheme.equals("Bearer", true) }?.let {
+                    McpChallenge(
+                        it.authParams["resource_metadata"],
+                        it.authParams["scope"]?.split(' ')?.filter(String::isNotBlank)?.ifEmpty { null }
+                    )
+                }
             }
         }.getOrNull()
     }
@@ -155,7 +167,8 @@ internal class McpOAuthDiscoveryClient(
 
     private suspend fun executeRaw(request: Request): Response =
         suspendCancellableCoroutine { continuation ->
-            val call = httpClient.newBuilder().followRedirects(false).build().newCall(request)
+            val call = httpClient.newBuilder().followRedirects(false)
+                .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build().newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -169,8 +182,6 @@ internal class McpOAuthDiscoveryClient(
         }
 
     companion object {
-        private val RESOURCE_METADATA_REGEX = Regex("resource_metadata=\"([^\"]+)\"")
-
         /** 服务器 origin，用于未提供受保护资源元数据时作为授权服务器 issuer。 */
         fun serverOrigin(serverUrl: String): String? {
             val url = serverUrl.toHttpUrlOrNull() ?: return null

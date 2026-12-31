@@ -257,4 +257,20 @@ class OAuthHttpClientTest {
 
         assertNotEquals("fake-main", readThread?.name)
     }
+
+    @Test fun deviceRequestHandlesErrorsBeforePolling() = runBlocking {
+        for (status in listOf(200, 400)) {
+            val client = deviceTokenClient(
+                status to """{"error":"device_flow_disabled","error_description":"private text"}""",
+                requests = mutableListOf(),
+            )
+            val failure = runCatching {
+                client.requestDeviceAuthorization(
+                    OAuthHttpClient.DeviceAuthorizationRequest("https://auth.example.com/device", "client")
+                )
+            }.exceptionOrNull() as OAuthHttpClient.DeviceAuthorizationException
+            assertEquals("device_flow_disabled", failure.error)
+            assertEquals(false, failure.message.orEmpty().contains("private text"))
+        }
+    }
 }

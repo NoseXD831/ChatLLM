@@ -70,16 +70,17 @@ class McpManager(
         port = MCP_OAUTH_CALLBACK_PORT,
         callbackPath = MCP_OAUTH_CALLBACK_PATH,
     )
-    private val oauthCoordinator = McpOAuthCoordinator(
+    private val oauthCoordinator: McpOAuthCoordinator = McpOAuthCoordinator(
         settingsStore = settingsStore,
         appScope = appScope,
-        oauthClient = OAuthHttpClient(okHttpClient),
+        oauthClient = OAuthHttpClient(okHttpClient.newBuilder().callTimeout(30, TimeUnit.SECONDS).build()),
+        reconnect = ::addClient,
         discoveryClient = McpOAuthDiscoveryClient(okHttpClient),
         callbackServer = oauthCallbackServer,
         authorizationLauncher = CustomTabsOAuthAuthorizationLauncher,
         updateStatus = statusStore::update,
     )
-    private val sessionRegistry = McpSessionRegistry(
+    private val sessionRegistry: McpSessionRegistry = McpSessionRegistry(
         settingsStore = settingsStore,
         appScope = appScope,
         httpClient = httpClient,
@@ -132,7 +133,7 @@ class McpManager(
         return if (result.isError == true) listOf(UIMessagePart.Text("""{"isError":true}""")) + parts else parts
     }
 
-    suspend fun addClient(config: McpServerConfig) = sessionRegistry.addClient(config)
+    suspend fun addClient(config: McpServerConfig): Unit = sessionRegistry.addClient(config)
 
     suspend fun removeClient(config: McpServerConfig) = sessionRegistry.removeClient(config)
 

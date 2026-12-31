@@ -40,6 +40,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.rerere.rikkahub.BuildConfig
+import me.rerere.rikkahub.data.ai.mcp.McpConnector
+import me.rerere.rikkahub.data.ai.mcp.canUseOAuth
+import me.rerere.oauth.CustomTabsOAuthAuthorizationLauncher
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +102,9 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
     val mcpConfigs = settings.mcpServers
     val navController = LocalNavController.current
     var showImportDialog by remember { mutableStateOf(false) }
+    var connectors by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<McpConnector?>(null) }
+    val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         topBar = {
@@ -114,17 +123,8 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                     ) {
                         Icon(HugeIcons.FileImport, null)
                     }
-                    IconButton(
-                        onClick = {
-                            // 名称为空的配置不会连接，先加进列表，具体配置到详情页里填
-                            val config = McpServerConfig.StreamableHTTPServer()
-                            vm.updateSettings { latest ->
-                                latest.copy(mcpServers = latest.mcpServers + config)
-                            }
-                            navController.navigate(Screen.SettingMcpDetail(serverId = config.id.toString()))
-                        }
-                    ) {
-                        Icon(HugeIcons.Add01, null)
+                    IconButton(onClick = { connectors = true }) {
+                        Icon(HugeIcons.Add01, stringResource(R.string.mcp_connectors))
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -150,7 +150,13 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
             state = state,
             modifier = Modifier.fillMaxSize()
         ) {
+            LaunchedEffect(pending, mcpConfigs) {
+                val selected = pending ?: return@LaunchedEffect
+                val index = mcpConfigs.indexOfFirst { selected.matches(it.serverUrl) }
+                if (index >= 0) listState.scrollToItem(index)
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -164,6 +170,8 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                 items(mcpConfigs, key = { it.id }) { mcpConfig ->
                     McpServerItem(
                         item = mcpConfig,
+                        startWhenReady = pending?.matches(mcpConfig.serverUrl) == true,
+                        onHandled = { pending = null },
                         onEdit = {
                             navController.navigate(Screen.SettingMcpDetail(serverId = mcpConfig.id.toString()))
                         },
@@ -185,12 +193,50 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Button(onClick = { connectors = true }) { Text(stringResource(R.string.mcp_connectors)) }
                     Text(text = stringResource(R.string.setting_mcp_page_no_mcp_servers_found))
                     Text(
                         text = stringResource(R.string.setting_mcp_page_add_one_to_get_started),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+        }
+    }
+    if (connectors) {
+        ModalBottomSheet(onDismissRequest = { connectors = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.mcp_connectors), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.mcp_connect_hint), style = MaterialTheme.typography.bodyMedium)
+                McpConnector.entries.forEach { connector ->
+                    val existing = mcpConfigs.firstOrNull { connector.matches(it.serverUrl) }
+                    Card(modifier = Modifier.fillMaxWidth(), onClick = {
+                        connectors = false
+                        if (existing != null && !existing.canUseOAuth()) {
+                            navController.navigate(Screen.SettingMcpDetail(serverId = existing.id.toString()))
+                        } else {
+                            pending = connector
+                            vm.updateSettings { latest ->
+                                if (latest.mcpServers.any { connector.matches(it.serverUrl) }) latest
+                                else latest.copy(mcpServers = listOf(connector.config()) + latest.mcpServers)
+                            }
+                        }
+                    }) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(connector.label, style = MaterialTheme.typography.titleMedium)
+                            Text(connector.url, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    connectors = false
+                    val config = McpServerConfig.StreamableHTTPServer()
+                    vm.updateSettings { it.copy(mcpServers = it.mcpServers + config) }
+                    navController.navigate(Screen.SettingMcpDetail(serverId = config.id.toString()))
+                }) { Text(stringResource(R.string.mcp_own_server)) }
             }
         }
     }
@@ -210,6 +256,8 @@ fun SettingMcpPage(vm: SettingVM = koinViewModel()) {
 @Composable
 private fun McpServerItem(
     item: McpServerConfig,
+    startWhenReady: Boolean,
+    onHandled: () -> Unit,
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
     onEdit: (McpServerConfig) -> Unit,
@@ -223,17 +271,37 @@ private fun McpServerItem(
     val deviceCodes by mcpManager.deviceUserCodes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var dialog by remember(item.id, item.serverUrl) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val githubId = item.commonOptions.oauth?.clientId?.takeIf(::githubClientIdValid)
+        ?: BuildConfig.GITHUB_MCP_CLIENT_ID
+    fun connect() {
+        if (github && githubId.isBlank()) dialog = true
+        else mcpManager.startAuthorization(item, context, if (github) githubId else "",
+            if (github) item.commonOptions.oauth?.scope.orEmpty().replace(",", " ") else "")
+    }
+    LaunchedEffect(startWhenReady, status) {
+        if (startWhenReady && status != McpStatus.Idle && status != McpStatus.Connecting &&
+            status !is McpStatus.Reconnecting) {
+            onHandled()
+            if (item.canUseOAuth() && (status == McpStatus.NeedsAuthorization || status is McpStatus.Error)) connect()
+        }
+    }
     if (dialog) {
-        val context = LocalContext.current
-        var client by remember { mutableStateOf(if (github) item.commonOptions.oauth?.clientId.orEmpty() else "") }
-        var scopes by remember { mutableStateOf("") }
+        var client by remember { mutableStateOf(if (github) githubId else "") }
+        var scopes by remember { mutableStateOf(if (github) item.commonOptions.oauth?.scope.orEmpty().replace(",", " ") else "") }
         AlertDialog(
             onDismissRequest = { dialog = false },
             title = { Text(if (github) "GitHub OAuth" else "MCP OAuth") },
             text = {
                 androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (github) Text(stringResource(R.string.github_device_hint))
-                    else Text(stringResource(R.string.auth_public_hint, me.rerere.rikkahub.data.ai.mcp.MCP_OAUTH_REDIRECT_URI))
+                    if (github) {
+                        Text(if (githubId.isBlank()) stringResource(R.string.mcp_github_setup,
+                            me.rerere.rikkahub.data.ai.mcp.MCP_OAUTH_REDIRECT_URI)
+                            else stringResource(R.string.mcp_github_consent))
+                        TextButton(onClick = { openMcpPage(context, "https://github.com/settings/applications/new") }) {
+                            Text(stringResource(R.string.mcp_github_register))
+                        }
+                    } else Text(stringResource(R.string.auth_public_hint, me.rerere.rikkahub.data.ai.mcp.MCP_OAUTH_REDIRECT_URI))
                     OutlinedTextField(value = client, onValueChange = { client = it.trim() },
                         singleLine = true, label = { Text(if (github) "Client ID" else stringResource(R.string.auth_public)) })
                     if (github) OutlinedTextField(value = scopes, onValueChange = { scopes = it },
@@ -328,8 +396,11 @@ private fun McpServerItem(
                         text = item.commonOptions.name.ifBlank { "MCP" },
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    val dotColor =
-                        if (item.commonOptions.enable) MaterialTheme.extendColors.green6 else MaterialTheme.extendColors.red6
+                    val dotColor = when {
+                        status == McpStatus.Connected -> MaterialTheme.extendColors.green6
+                        status is McpStatus.Error -> MaterialTheme.extendColors.red6
+                        else -> MaterialTheme.colorScheme.outline
+                    }
                     Box(
                         modifier = Modifier
                             .size(8.dp)
@@ -362,20 +433,19 @@ private fun McpServerItem(
                         modifier = Modifier.clickable { errorDetail = error },
                     )
                 }
-                if ((status == McpStatus.NeedsAuthorization || (status is McpStatus.Error && (github || item.commonOptions.oauth != null || (status as McpStatus.Error).message == stringResource(R.string.auth_registration)))) &&
-                    item.commonOptions.headers.none { it.first.equals("Authorization", true) }) {
-                    val context = LocalContext.current
+                if (status == McpStatus.Connected) {
+                    Text(stringResource(R.string.mcp_connected_tools, item.commonOptions.tools.size),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                if ((status == McpStatus.NeedsAuthorization || status is McpStatus.Error) && item.canUseOAuth()) {
                     Text(
-                        text = stringResource(R.string.oauth_needed),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                        android.net.Uri.parse(item.serverUrl).host.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
                     )
-                    Button(
-                        onClick = { dialog = true },
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.oauth_start))
-                    }
+                    if (status == McpStatus.NeedsAuthorization) Text(
+                        stringResource(R.string.oauth_needed), style = MaterialTheme.typography.labelSmall)
+                    Button(onClick = { connect() }) { Text(stringResource(R.string.mcp_connect)) }
+                    TextButton(onClick = { dialog = true }) { Text(stringResource(R.string.mcp_oauth_options)) }
                 }
                 if (item.commonOptions.oauth != null && status != McpStatus.Authorizing) {
                     TextButton(onClick = { scope.launch { mcpManager.clearAuthorization(item) } }) {
@@ -385,12 +455,21 @@ private fun McpServerItem(
                 if (status == McpStatus.Authorizing) {
                     val code = deviceCodes[item.id]
                     if (github && code != null) {
-                        val uri = androidx.compose.ui.platform.LocalUriHandler.current
-                        Text(stringResource(R.string.github_enter_code))
+                        Text(stringResource(R.string.mcp_github_verify))
                         SelectionContainer { Text(code, style = MaterialTheme.typography.titleLarge) }
-                        Button(onClick = { uri.openUri(GITHUB_VERIFY) }) { Text("github.com/login/device") }
+                        Button(onClick = {
+                            // Never put a device code in a URL or the general clipboard logger.
+                            val clip = android.content.ClipData.newPlainText("GitHub", code)
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                clip.description.extras = android.os.PersistableBundle().apply {
+                                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                }
+                            }
+                            runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip) }
+                            openMcpPage(context, GITHUB_VERIFY)
+                        }) { Text(stringResource(R.string.mcp_github_open)) }
                     } else Text(
-                        text = stringResource(R.string.oauth_browser),
+                        text = stringResource(if (github) R.string.mcp_github_wait else R.string.oauth_browser),
                         style = MaterialTheme.typography.labelSmall,
                     )
                     TextButton(
@@ -514,5 +593,14 @@ private fun McpImportModal(
                 }
             }
         }
+    }
+}
+
+
+private fun openMcpPage(context: android.content.Context, url: String) {
+    try {
+        CustomTabsOAuthAuthorizationLauncher.launch(context, url)
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(context, R.string.mcp_no_browser, android.widget.Toast.LENGTH_LONG).show()
     }
 }
