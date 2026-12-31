@@ -79,6 +79,19 @@ class McpConnectorTest {
         assertFalse(result.exceptionOrNull() is OAuthHttpClient.RefreshTokenRejected)
     }
 
+    @Test fun githubSetupRetriesNetworkErrorsOnly() = runBlocking {
+        var attempts = 0
+        val value = retryGitHubSetup {
+            if (++attempts == 1) throw java.net.UnknownHostException()
+            "ready"
+        }
+        assertEquals("ready", value)
+        assertEquals(2, attempts)
+        val invalid = runCatching { retryGitHubSetup { attempts++; error("issuer") } }
+        assertTrue(invalid.isFailure)
+        assertEquals(3, attempts)
+    }
+
     @Test fun exactProviderAndManualAuthorization() {
         for (connector in McpConnector.entries) {
             val config = connector.config()

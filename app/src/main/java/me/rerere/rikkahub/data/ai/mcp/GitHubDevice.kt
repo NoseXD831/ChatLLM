@@ -2,7 +2,7 @@ package me.rerere.rikkahub.data.ai.mcp
 
 import me.rerere.oauth.OAuthHttpClient
 
-private const val GITHUB_TOKEN_ENDPOINT = "https://github.com/login/oauth/access_token"
+internal const val GITHUB_TOKEN_ENDPOINT = "https://github.com/login/oauth/access_token"
 internal const val GITHUB_RESOURCE = "https://api.githubcopilot.com/mcp/"
 internal const val GITHUB_ISSUER = "https://github.com/login/oauth"
 internal const val GITHUB_VERIFY = "https://github.com/login/device"
@@ -63,4 +63,16 @@ internal suspend fun OAuthHttpClient.refreshGitHubGrant(
     return if (updated.refreshToken != null) updated else updated.copy(
         refreshToken = grant.refreshToken, refreshExpiresAt = grant.refreshExpiresAt,
     )
+}
+
+internal suspend fun <T> retryGitHubSetup(block: suspend () -> T): T {
+    for (attempt in 0..1) {
+        try {
+            return block()
+        } catch (e: java.io.IOException) {
+            if (e !is java.net.UnknownHostException && e !is java.net.SocketTimeoutException) throw e
+            kotlinx.coroutines.delay(1000L shl attempt)
+        }
+    }
+    return block()
 }

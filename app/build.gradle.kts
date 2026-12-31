@@ -39,8 +39,8 @@ android {
         buildConfigField("String", "GITHUB_MCP_CLIENT_ID", "\"$githubMcpClientId\"")
         minSdk = 26
         targetSdk = 37
-        versionCode = 207
-        versionName = "3.4.5"
+        versionCode = 208
+        versionName = "3.4.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -2,21 +2,25 @@
 
 Compilación de desarrollo basada en el código existente de RikkaHub. Se mantienen la licencia AGPL y los proveedores cloud. No se incluyen credenciales de servicios de prueba.
 
-## Conectores OAuth de 3.4.5
+## Conectores OAuth de 3.4.6
 
 En **Configuración → MCP → +**, ChatLLM ofrece [GitHub](https://github.com/github/github-mcp-server), [Notion](https://developers.notion.com/guides/mcp/get-started-with-mcp) y [Linear](https://linear.app/docs/mcp). Cada opción usa la URL HTTPS oficial de Streamable HTTP y comprueba el emisor. Si la dirección ya existe se reutiliza la ficha. Un servidor deshabilitado o con autorización manual se abre para edición.
 
 ### GitHub desde el teléfono
 
-1. Elige **GitHub** en **Configuración → MCP → +**. Si ya tienes una tarjeta de GitHub, pulsa **Conectar**. La compilación 3.4.5 incluye el Client ID público y conserva el de las conexiones personalizadas.
+1. Elige **GitHub** en **Configuración → MCP → +**. Si ya tienes una tarjeta de GitHub, pulsa **Conectar**. La compilación 3.4.6 incluye el Client ID público y conserva el de las conexiones personalizadas.
 2. Pulsa **Copiar código y abrir GitHub**. Introduce el código solo en [github.com/login/device](https://github.com/login/device). Comprueba el nombre de la aplicación y los permisos. Si el código caduca, solicita otro en ChatLLM.
 3. Tras aprobar, vuelve a ChatLLM. Espera a ver **Conectado** y las herramientas. Habilita el servidor en los ajustes MCP del asistente. Los permisos vacíos limitan el acceso a datos públicos. Revisa los permisos adicionales en **Opciones de OAuth** antes de volver a autorizar.
+
+En 3.4.6, si se pierde la conexión durante la espera, ChatLLM reintenta la consulta con el mismo código y aumenta el intervalo entre intentos. Vuelve a la app sin cerrarla. Si el código caduca, pulsa **Conectar** para obtener otro. Esta recuperación requiere que Android mantenga vivo el proceso.
 
 Cuando GitHub entrega un token de renovación, ChatLLM lo guarda junto con su fecha de vencimiento y lo sustituye si GitHub lo rota. Al conectar, sincronizar o llamar a una herramienta se comprueba si falta un minuto o menos para que venza el acceso. Las solicitudes de renovación se procesan una a una por servidor. Si falla la red, se conserva la sesión para reintentar. Si el permiso caduca sin renovación o GitHub rechaza el token de renovación, vuelve a pulsar **Conectar**. Las sesiones iniciadas en 3.4.4 pueden necesitar ese paso una vez.
 
 Para distribuir una compilación propia, registra [tu aplicación de GitHub](https://github.com/settings/applications/new) y activa **Enable Device Flow**. Configura solo el Client ID público mediante la variable de entorno `CHATLLM_GITHUB_MCP_CLIENT_ID` o la propiedad Gradle `chatllm.githubMcpClientId`. El [flujo de dispositivo](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) usa la página de GitHub y no depende de la URL de retorno local. Nunca incluyas el secreto de cliente ni tokens personales en la compilación.
 
 ### Validación
+
+En 3.4.6 pasaron las 20 pruebas JVM de OAuth y MCP. Con respuestas controladas, la misma autorización sobrevivió a un fallo de DNS y a un tiempo de espera agotado. También se probaron respuestas 503 y 429, certificados rechazados, acceso denegado y caducidad del código. El inicio de sesión en un Android físico sigue pendiente.
 
 En 3.4.5, GitHub aceptó el Client ID incluido y emitió un código de dispositivo. Se descartó sin iniciar sesión. Las 16 pruebas JVM pasaron. La rotación, la caducidad y el rechazo de la renovación se probaron con respuestas HTTP controladas. La autorización de una cuenta real y la renovación de sus tokens siguen pendientes de validación en Android.
 

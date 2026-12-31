@@ -212,20 +212,22 @@ internal class McpOAuthCoordinator(
     private suspend fun authorizeGitHub(config: McpServerConfig, clientId: String, scope: String) {
         require(githubClientIdValid(clientId))
         require(config.commonOptions.headers.none { it.first.equals("Authorization", true) })
-        val resource = discoveryClient.discoverProtectedResource(GITHUB_RESOURCE)
-        require(resource.resource?.let(::isGitHubMcp) == true && GITHUB_ISSUER in resource.authorizationServers) { "GitHub issuer" }
-        require(scope.isBlank() || scope.split(" ").all { it in resource.scopesSupported.orEmpty() }) { "GitHub scope" }
-        val metadata = discoveryClient.discoverAuthorizationServer(GITHUB_ISSUER)
-        require(verifiedGitHubEndpoints(metadata)) { "GitHub issuer" }
-        val challenge = oauthClient.requestDeviceAuthorization(
-            OAuthHttpClient.DeviceAuthorizationRequest(requireNotNull(metadata.deviceEndpoint), clientId, scope)
-        )
+        val challenge = retryGitHubSetup {
+            val resource = discoveryClient.discoverProtectedResource(GITHUB_RESOURCE)
+            require(resource.resource?.let(::isGitHubMcp) == true && GITHUB_ISSUER in resource.authorizationServers) { "GitHub issuer" }
+            require(scope.isBlank() || scope.split(" ").all { it in resource.scopesSupported.orEmpty() }) { "GitHub scope" }
+            val metadata = discoveryClient.discoverAuthorizationServer(GITHUB_ISSUER)
+            require(verifiedGitHubEndpoints(metadata)) { "GitHub issuer" }
+            oauthClient.requestDeviceAuthorization(
+                OAuthHttpClient.DeviceAuthorizationRequest(requireNotNull(metadata.deviceEndpoint), clientId, scope)
+            )
+        }
         require(challenge.verificationUri.trimEnd('/') == GITHUB_VERIFY)
         require(challenge.userCode.matches(Regex("[A-Za-z0-9-]{4,20}")))
         currentCoroutineContext().ensureActive()
         userCodes.update { it + (config.id to challenge.userCode) }
         val token = oauthClient.awaitDeviceToken(
-            OAuthHttpClient.DeviceTokenRequest(requireNotNull(metadata.tokenEndpoint), clientId, challenge.deviceCode),
+            OAuthHttpClient.DeviceTokenRequest(GITHUB_TOKEN_ENDPOINT, clientId, challenge.deviceCode),
             challenge
         )
         currentCoroutineContext().ensureActive()

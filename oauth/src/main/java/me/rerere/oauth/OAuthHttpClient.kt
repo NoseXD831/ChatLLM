@@ -1,6 +1,8 @@
 package me.rerere.oauth
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -258,11 +260,16 @@ class OAuthHttpClient(
         request: DeviceTokenRequest,
         authorization: DeviceAuthorization,
     ): TokenResponse {
-        var interval = authorization.interval.coerceIn(1, 60)
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        var interval = authorization.interval.coerceAtLeast(1)
+        var next = interval
         var waited = 0L
-        while (waited < authorization.expiresIn) {
-            delay(interval * 1000)
-            waited += interval
+        // Count network time and time away in the browser as well as scheduled delays.
+        fun elapsed() = maxOf(waited, start.elapsedNow().inWholeSeconds)
+        while (next < authorization.expiresIn - elapsed()) {
+            delay(next * 1000)
+            waited += next
+            if (elapsed() >= authorization.expiresIn) break
             val form = FormBody.Builder()
                 .add("grant_type", DEVICE_CODE_GRANT_TYPE)
                 .add("device_code", request.deviceCode)
@@ -274,11 +281,27 @@ class OAuthHttpClient(
                 .post(form)
                 .build()
             // 响应体在回调所在的调度器上读，调用方可能在主线程，读网络放到 IO
-            val (code, body) = withContext(Dispatchers.IO) {
-                executeRaw(httpRequest).use { it.code to it.body.string() }
+            // RFC 8628 §3.5: back off without requesting another device code.
+            val (code, body, retryAfter) = try {
+                withContext(Dispatchers.IO) {
+                    executeRaw(httpRequest).use {
+                        Triple(it.code, it.body.string(), it.header("Retry-After")?.toLongOrNull())
+                    }
+                }
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                if (e !is java.net.UnknownHostException && e !is java.net.SocketException &&
+                    e !is java.io.InterruptedIOException && e !is java.io.EOFException
+                ) throw e
+                next = maxOf(interval, next.coerceAtMost(30) * 2)
+                continue
             }
-            // GitHub also returns RFC 8628 errors with HTTP 200.
             val error = oauthError(body)
+            if (code == 429 || code == 408 || code in 500..599 || error == "temporarily_unavailable") {
+                if (code == 429 || error == "slow_down") interval += 5
+                next = maxOf(interval, next.coerceAtMost(30) * 2, retryAfter ?: 0)
+                continue
+            }
             if (error == null && code in 200..299) {
                 return json.decodeFromString(TokenResponse.serializer(), body)
             }
@@ -292,6 +315,7 @@ class OAuthHttpClient(
                     "Device authorization HTTP $code",
                 )
             }
+            next = maxOf(interval, retryAfter ?: 0)
         }
         throw DeviceAuthorizationException("expired_token", "Device code expired")
     }

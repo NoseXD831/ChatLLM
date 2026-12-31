@@ -128,6 +128,11 @@ class OAuthHttpClientTest {
                 .addInterceptor { chain ->
                     requests += chain.request()
                     val (code, body) = responses[requests.size - 1]
+                    when (code) {
+                        -1 -> throw java.net.UnknownHostException()
+                        -2 -> throw java.net.SocketTimeoutException()
+                        -3 -> throw javax.net.ssl.SSLHandshakeException("certificate")
+                    }
                     Response.Builder()
                         .request(chain.request())
                         .protocol(Protocol.HTTP_1_1)
@@ -176,6 +181,38 @@ class OAuthHttpClientTest {
     }
 
     @Test
+    fun `device token keeps the grant across DNS and timeout failures`() = runTest {
+        val requests = mutableListOf<Request>()
+        val client = deviceTokenClient(
+            200 to """{"error":"authorization_pending"}""",
+            -1 to "", -2 to "",
+            200 to """{"access_token":"accepted","token_type":"bearer"}""",
+            requests = requests,
+        )
+        assertEquals("accepted", client.awaitDeviceToken(deviceTokenRequest, authorization).accessToken)
+        assertEquals(40_000L, currentTime)
+        assertEquals(4, requests.size)
+        assertEquals(1, requests.map { it.bodyString() }.distinct().size)
+    }
+
+    @Test
+    fun `device token recovers after temporary server failure and throttling`() = runTest {
+        val requests = mutableListOf<Request>()
+        val client = deviceTokenClient(503 to "", 429 to "", 200 to """{"access_token":"ok"}""", requests = requests)
+        assertEquals("ok", client.awaitDeviceToken(deviceTokenRequest, authorization).accessToken)
+        assertEquals(35_000L, currentTime)
+    }
+
+    @Test
+    fun `device token never retries invalid certificates`() = runTest {
+        val requests = mutableListOf<Request>()
+        val client = deviceTokenClient(-3 to "", requests = requests)
+        val result = runCatching { client.awaitDeviceToken(deviceTokenRequest, authorization) }
+        assertEquals(javax.net.ssl.SSLHandshakeException::class.java, result.exceptionOrNull()?.javaClass)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
     fun `device token reports denial`() = runTest {
         val client = deviceTokenClient(400 to """{"error":"access_denied"}""", requests = mutableListOf())
 
@@ -197,7 +234,7 @@ class OAuthHttpClientTest {
         }.exceptionOrNull()
 
         assertEquals("expired_token", (error as OAuthHttpClient.DeviceAuthorizationException).error)
-        assertEquals(3, requests.size)
+        assertEquals(2, requests.size)
     }
 
     @Test
