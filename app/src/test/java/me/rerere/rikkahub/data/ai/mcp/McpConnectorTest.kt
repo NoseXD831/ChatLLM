@@ -8,7 +8,10 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.jsoup.Jsoup
 import org.junit.Assert.*
@@ -16,6 +19,66 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class McpConnectorTest {
+    private val clientId = "TestClient1234567890"
+
+    private fun gitHubClient(code: Int, body: String) = OAuthHttpClient(
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("https://github.com/login/oauth/access_token", request.url.toString())
+            assertEquals("POST", request.method)
+            assertNull(request.header("Authorization"))
+            val form = request.body as FormBody
+            assertEquals(3, form.size)
+            assertEquals(mapOf("grant_type" to "refresh_token", "refresh_token" to "original", "client_id" to clientId),
+                (0 until form.size).associate { form.name(it) to form.value(it) })
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("Test")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+    )
+
+    private fun grant() = githubDeviceGrant(clientId, "",
+        OAuthHttpClient.TokenResponse("first", expiresIn = 3600, scope = "repo, read:user,repo",
+            refreshToken = "original", refreshTokenExpiresIn = 6000))
+
+    @Test fun githubRotatesAndPreservesScopeWithoutSendingSecrets() = runBlocking {
+        val first = grant()
+        assertEquals("repo read:user", first.scope)
+        assertTrue(first.refreshExpiresAt > first.expiresAt)
+        val client = gitHubClient(200, """{"access_token":"next","expires_in":28800,
+            "refresh_token":"rotated","refresh_token_expires_in":15811200,"token_type":"bearer"}""")
+        val next = client.refreshGitHubGrant(first.copy(clientSecret = "unused"))
+        assertEquals("next", next.accessToken)
+        assertEquals("rotated", next.refreshToken)
+        assertTrue(next.refreshExpiresAt > first.refreshExpiresAt)
+        assertEquals(first.scope, next.scope)
+        assertNull(next.clientSecret)
+    }
+
+    @Test fun githubRejectsUntrustedEndpointAndExpiredGrantsBeforeSending() = runBlocking {
+        val client = OAuthHttpClient(OkHttpClient.Builder().addInterceptor { throw AssertionError("Unexpected network") }.build())
+        val first = grant()
+        val legacy = first.copy(refreshToken = null)
+        assertEquals(legacy, client.refreshGitHubGrant(legacy, first.expiresAt - 1))
+        for (invalid in listOf(first.copy(tokenEndpoint = "https://example.org/token"),
+            first.copy(clientId = ""), first.copy(refreshExpiresAt = 1), legacy)) {
+            val state = client.refreshGitHubGrant(invalid, first.expiresAt)
+            assertFalse(state.isAuthorized)
+            assertNull(state.refreshToken)
+        }
+    }
+
+    @Test fun githubSeparatesRevocationFromTemporaryFailures() = runBlocking {
+        for ((status, error) in listOf(200 to "bad_refresh_token", 400 to "invalid_grant")) {
+            val state = gitHubClient(status, """{"error":"$error"}""").refreshGitHubGrant(grant())
+            assertFalse(state.isAuthorized)
+            assertNull(state.refreshToken)
+            assertEquals(clientId, state.clientId)
+        }
+        val result = runCatching { gitHubClient(503, """{"error":"invalid_grant"}""").refreshGitHubGrant(grant()) }
+        assertTrue(result.exceptionOrNull() is java.io.IOException)
+        assertFalse(result.exceptionOrNull() is OAuthHttpClient.RefreshTokenRejected)
+    }
+
     @Test fun exactProviderAndManualAuthorization() {
         for (connector in McpConnector.entries) {
             val config = connector.config()

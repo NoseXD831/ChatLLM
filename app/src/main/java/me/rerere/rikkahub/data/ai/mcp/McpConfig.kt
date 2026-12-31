@@ -33,6 +33,7 @@ data class McpOAuthState(
     val accessToken: String? = null,
     val refreshToken: String? = null,
     val expiresAt: Long = 0L, // epoch millis, 0 表示未知/不过期
+    val refreshExpiresAt: Long = 0L,
 ) {
     val isAuthorized: Boolean get() = !accessToken.isNullOrBlank()
 

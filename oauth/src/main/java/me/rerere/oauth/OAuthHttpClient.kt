@@ -66,7 +66,10 @@ class OAuthHttpClient(
         @SerialName("refresh_token") val refreshToken: String? = null,
         @SerialName("id_token") val idToken: String? = null,
         val scope: String? = null,
+        @SerialName("refresh_token_expires_in") val refreshTokenExpiresIn: Long? = null,
     )
+
+    class RefreshTokenRejected : IOException("Refresh token rejected")
 
     /** 令牌端点请求体的编码方式。标准 OAuth 用表单，部分厂商（如 ChatGPT 的刷新）只认 JSON。 */
     enum class TokenEncoding { FORM, JSON }
@@ -219,7 +222,7 @@ class OAuthHttpClient(
                     parameters.forEach { (name, value) -> put(name, value) }
                 }.toString().toRequestBody(JSON_MEDIA_TYPE)
             }
-            postToken(request.tokenEndpoint, body)
+            postToken(request.tokenEndpoint, body, refreshing = true)
         }
 
     suspend fun requestDeviceAuthorization(
@@ -236,7 +239,7 @@ class OAuthHttpClient(
             .build()
         val body = executeRaw(httpRequest).use { response ->
             val text = response.body.string()
-            deviceError(text)?.let { throw DeviceAuthorizationException(it, "Device authorization refused") }
+            oauthError(text)?.let { throw DeviceAuthorizationException(it, "Device authorization refused") }
             if (!response.isSuccessful) throw IOException("OAuth HTTP ${response.code}")
             text
         }
@@ -275,7 +278,7 @@ class OAuthHttpClient(
                 executeRaw(httpRequest).use { it.code to it.body.string() }
             }
             // GitHub also returns RFC 8628 errors with HTTP 200.
-            val error = deviceError(body)
+            val error = oauthError(body)
             if (error == null && code in 200..299) {
                 return json.decodeFromString(TokenResponse.serializer(), body)
             }
@@ -293,23 +296,28 @@ class OAuthHttpClient(
         throw DeviceAuthorizationException("expired_token", "Device code expired")
     }
 
-    private fun deviceError(body: String): String? = runCatching {
+    private fun oauthError(body: String): String? = runCatching {
         json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.contentOrNull
     }.getOrNull()
 
-    private suspend fun postToken(tokenEndpoint: String, body: RequestBody): TokenResponse {
+    private suspend fun postToken(tokenEndpoint: String, body: RequestBody, refreshing: Boolean = false): TokenResponse {
         val request = Request.Builder()
             .url(tokenEndpoint)
             .header("Accept", "application/json")
             .post(body)
             .build()
-        val text = execute(request)
+        val text = execute(request, refreshing)
         return json.decodeFromString(TokenResponse.serializer(), text)
     }
 
-    private suspend fun execute(request: Request): String {
+    private suspend fun execute(request: Request, refreshing: Boolean = false): String {
         executeRaw(request).use { response ->
             val body = response.body.string()
+            if (refreshing && (response.isSuccessful || response.code == 400 || response.code == 401)) {
+                when (oauthError(body)) {
+                    "bad_refresh_token", "invalid_grant", "expired_token" -> throw RefreshTokenRejected()
+                }
+            }
             if (!response.isSuccessful) {
                 throw IOException("OAuth HTTP ${response.code}")
             }

@@ -2,21 +2,21 @@
 
 Cliente Android para conversar con proveedores externos o ejecutar modelos de texto y visión en el teléfono.
 
-**[Descargar APK 3.4.4 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.4-arm64.apk)**
+**[Descargar APK 3.4.5 de prueba · Android ARM64 · 55,1 MiB](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.5-arm64.apk)**
 
-[Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.3](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.3-arm64.apk)
+[Comunidad y sugerencias](https://github.com/NoseXD831/ChatLLM/issues) · [Actualizar la galería de la web](website/capturas/README.md) · [APK de prueba anterior 3.4.4](https://raw.githubusercontent.com/NoseXD831/ChatLLM/downloads/ChatLLM-3.4.4-arm64.apk)
 
 El APK de prueba requiere Android 8.0 o posterior. Elige el modelo dentro de ChatLLM en Configuración → Proveedores → Local.
 
-## Conectores MCP en 3.4.4
+## Conectores MCP en 3.4.5
 
 En **Configuración → MCP → +** elige un conector o **Otro servidor** para introducir una URL. Si ya añadiste el servicio, puedes usar **Conectar** en su tarjeta. Comprueba el dominio y los permisos antes de aprobar.
 
 - **Notion y Linear** abren la autorización del proveedor en el navegador mediante registro dinámico y PKCE S256. Tras aceptar, cierra la pestaña y vuelve a ChatLLM. Linear puede solicitar lectura y escritura.
-- **GitHub** usa un código de dispositivo. La primera vez necesitas el Client ID público de una [OAuth App de GitHub](https://github.com/settings/applications/new) con **Enable Device Flow**. Esta compilación de prueba no incluye un ID de distribución. Pulsa **Copiar código y abrir GitHub** y pega el código únicamente en [github.com/login/device](https://github.com/login/device). Nunca pegues un secreto de cliente ni un token en el campo Client ID.
+- **GitHub** ya viene configurado. Pulsa **Copiar código y abrir GitHub**, pega el código solo en [github.com/login/device](https://github.com/login/device), revisa la solicitud y vuelve a ChatLLM tras aprobarla. Cuando GitHub entrega un token de renovación, ChatLLM lo usa automáticamente al conectar, sincronizar o utilizar herramientas. Si tu sesión anterior caducó, pulsa **Conectar** de nuevo.
 - **Otros servidores** pueden exigir una aplicación registrada. En **Opciones de OAuth** puedes indicar el identificador de cliente público. Una cabecera Authorization manual tiene prioridad.
 
-Espera a que la tarjeta muestre **Conectado** y el número de herramientas. Activa el servidor en los ajustes MCP de tu asistente. [Configuración, pruebas y limitaciones](docs/PLATAFORMA.md#conectores-oauth-de-344).
+Espera a que la tarjeta muestre **Conectado** y el número de herramientas. Activa el servidor en los ajustes MCP de tu asistente. [Configuración, pruebas y limitaciones](docs/PLATAFORMA.md#conectores-oauth-de-345).
 
 ## Visión local y carga de modelos en 3.4.3
 
@@ -28,14 +28,15 @@ La primera foto puede tardar más mientras se inicia el componente visual. El ch
 
 Las peticiones directas de hasta 1000 cifras de π se calculan localmente. «40 cifras» incluye el 3 inicial y «40 decimales» empieza a contar después del punto. ChatLLM también detecta listas que repiten la misma línea cambiando solo el índice.
 
-## Instalación de la versión 3.4.4
+## Instalación de la versión 3.4.5
 
 El APK 3.4.1 para descarga directa incluyó el servicio de accesibilidad para controlar otras apps. Google lo identifica como uno de los posibles motivos del [bloqueo de instalaciones desde Internet](https://developers.google.com/android/play-protect/warning-dev-guidance?hl=es-419).
 
-La descarga 3.4.4 usa el perfil de compilación `playRelease`. No incluye ese servicio, acceso a todos los archivos ni solicitud directa de excepción de batería. Usa el selector de Android para importar archivos. Esta variante tampoco comprueba actualizaciones de GitHub desde la app. Las actualizaciones de prueba se descargan desde el enlace superior.
+La descarga 3.4.5 usa el perfil de compilación `playRelease`. No incluye ese servicio, acceso a todos los archivos ni solicitud directa de excepción de batería. Usa el selector de Android para importar archivos. Esta variante tampoco comprueba actualizaciones de GitHub desde la app. Las actualizaciones de prueba se descargan desde el enlace superior.
 
-Para actualizar, conserva la instalación anterior y mantén Play Protect activado. El APK de prueba ARM64 (código 206) conserva el identificador y certificado de los APK de prueba 3.4.2 y 3.4.3 verificados. Si Android bloquea la actualización, detente y comunica la versión del sistema y el aviso exacto en GitHub sin incluir datos privados. No desinstales la app para resolverlo.
+Para actualizar, conserva la instalación anterior y mantén Play Protect activado. El APK de prueba ARM64 (código 207) conserva el identificador y certificado de los APK de prueba 3.4.3 y 3.4.4 verificados. Si Android bloquea la actualización, detente y comunica la versión del sistema y el aviso exacto en GitHub sin incluir datos privados. No desinstales la app para resolverlo.
 
+- SHA-256 del APK de prueba 3.4.5 · `55faff7bb33b85929873ad6023440021870448ec625b4f6e34df9a8435071984`
 - SHA-256 del APK de prueba 3.4.4 · `2b85a321ab9503a768e6d361b2d06c0de433e58d3d90e13174c95e7a4d16ea99`
 - SHA-256 del APK de prueba 3.4.3 · `f3c65b7d8a8f83b40e80c94833d67fb3d98ee3443a1bd118fef353564001bc0f`
 - SHA-256 del APK de prueba 3.4.2 · `0d845e6c2091eaecb5453a804bcda289895491dddd9c3e198706bf06e6c551a0`

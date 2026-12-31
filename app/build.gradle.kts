@@ -19,9 +19,10 @@ if (hasFirebaseConfig) {
     pluginManager.apply("com.google.firebase.crashlytics")
 }
 
-// Optional public identity of this distribution. Device flow never needs a bundled secret.
+// Public OAuth identity of this distribution. Device flow never needs a bundled secret.
 val githubMcpClientId = providers.gradleProperty("chatllm.githubMcpClientId")
-    .orElse(providers.environmentVariable("CHATLLM_GITHUB_MCP_CLIENT_ID")).orElse("").get().trim()
+    .orElse(providers.environmentVariable("CHATLLM_GITHUB_MCP_CLIENT_ID"))
+    .orElse("Ov23liK2zjw2uRnMlR73").get().trim()
 require(githubMcpClientId.isEmpty() || githubMcpClientId.matches(Regex("[A-Za-z0-9]{16,32}")))
 
 android {
@@ -38,8 +39,8 @@ android {
         buildConfigField("String", "GITHUB_MCP_CLIENT_ID", "\"$githubMcpClientId\"")
         minSdk = 26
         targetSdk = 37
-        versionCode = 206
-        versionName = "3.4.4"
+        versionCode = 207
+        versionName = "3.4.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

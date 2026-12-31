@@ -298,8 +298,10 @@ private fun McpServerItem(
                         Text(if (githubId.isBlank()) stringResource(R.string.mcp_github_setup,
                             me.rerere.rikkahub.data.ai.mcp.MCP_OAUTH_REDIRECT_URI)
                             else stringResource(R.string.mcp_github_consent))
-                        TextButton(onClick = { openMcpPage(context, "https://github.com/settings/applications/new") }) {
-                            Text(stringResource(R.string.mcp_github_register))
+                        if (githubId.isBlank()) {
+                            TextButton(onClick = { openMcpPage(context, "https://github.com/settings/applications/new") }) {
+                                Text(stringResource(R.string.mcp_github_register))
+                            }
                         }
                     } else Text(stringResource(R.string.auth_public_hint, me.rerere.rikkahub.data.ai.mcp.MCP_OAUTH_REDIRECT_URI))
                     OutlinedTextField(value = client, onValueChange = { client = it.trim() },

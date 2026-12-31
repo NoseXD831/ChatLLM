@@ -51,7 +51,7 @@ internal class McpOAuthCoordinator(
         val job = appScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             updateStatus(config.id, McpStatus.Authorizing)
             try {
-                if (isGitHubMcp(config.serverUrl)) authorizeGitHub(config, clientId, scope)
+                if (isGitHubMcp(config.serverUrl)) authorizeGitHub(config, clientId, githubScopes(scope))
                 else {
                     val auth = McpBrowserOAuth(oauthClient, discoveryClient).authorize(
                         config, clientId.trim(),
@@ -129,18 +129,35 @@ internal class McpOAuthCoordinator(
     /**
      * 按 serverId 串行刷新。获得锁后重新读取配置，避免并发工具调用重复使用同一个 refresh token。
      */
-    suspend fun ensureFreshToken(configInput: McpServerConfig): McpServerConfig {
+    suspend fun ensureFreshToken(configInput: McpServerConfig): McpServerConfig? {
         val lock = refreshLocks.computeIfAbsent(configInput.id) { Mutex() }
         return lock.withLock {
             val config = settingsStore.settingsFlow.value.mcpServers.find { it.id == configInput.id }
                 ?: configInput
             val oauth = config.commonOptions.oauth ?: return@withLock config
-            if (!oauth.enabled || oauth.refreshToken.isNullOrBlank()) return@withLock config
+            if (!oauth.enabled || !config.canUseOAuth()) return@withLock config
 
             val expired = oauth.expiresAt > 0 &&
                 System.currentTimeMillis() >= oauth.expiresAt - TOKEN_REFRESH_LEEWAY_MS
             if (!oauth.accessToken.isNullOrBlank() && !expired) return@withLock config
 
+            if (isGitHubMcp(config.serverUrl)) {
+                val updated = try {
+                    oauthClient.refreshGitHubGrant(oauth)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "GitHub token refresh unavailable")
+                    if (oauth.isAuthorized && oauth.expiresAt !in 1..System.currentTimeMillis()) return@withLock config
+                    updateStatus(config.id, McpStatus.Error("GitHub OAuth temporarily unavailable"))
+                    return@withLock null
+                }
+                if (updated == oauth) return@withLock config
+                persistOAuthState(config, updated)
+                return@withLock settingsStore.settingsFlow.value.mcpServers.find { it.id == config.id }
+                    ?: config.clone(commonOptions = config.commonOptions.copy(oauth = null))
+            }
+            if (oauth.refreshToken.isNullOrBlank()) return@withLock config
             val tokenEndpoint = oauth.tokenEndpoint ?: return@withLock config
             require(validOAuthEndpoint(tokenEndpoint, config.serverUrl))
             val clientId = oauth.clientId ?: return@withLock config
@@ -212,12 +229,7 @@ internal class McpOAuthCoordinator(
             challenge
         )
         currentCoroutineContext().ensureActive()
-        require(token.accessToken.isNotBlank() && token.tokenType.equals("bearer", true))
-        persistOAuthState(config, McpOAuthState(
-            enabled = true, clientId = clientId, tokenEndpoint = metadata.tokenEndpoint,
-            scope = token.scope ?: scope, accessToken = token.accessToken,
-            expiresAt = computeExpiry(token.expiresIn)
-        ))
+        persistOAuthState(config, githubDeviceGrant(clientId, scope, token))
     }
 
     private suspend fun persistOAuthState(config: McpServerConfig, oauth: McpOAuthState?) {

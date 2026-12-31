@@ -141,6 +141,7 @@ internal class McpSessionRegistry(
         val session = sessions[serverId]
             ?: throw McpClientUnavailableException("No MCP session for server $serverId")
         val freshConfig = oauthCoordinator.ensureFreshToken(session.config)
+            ?: throw McpClientUnavailableException("MCP token refresh unavailable")
         if (!hasSameConnectionParameters(session.connectedConfig, freshConfig)) {
             session.config = freshConfig
             addClient(freshConfig)
@@ -219,6 +220,7 @@ internal class McpSessionRegistry(
             }
 
             val config = oauthCoordinator.ensureFreshToken(session.config)
+                ?: return@withLock ConnectResult.Failed
             session.config = config
             if (!forceReconnect &&
                 session.client != null &&
@@ -284,6 +286,14 @@ internal class McpSessionRegistry(
         if (session.client == null) {
             addClient(config)
             return
+        }
+
+        if (isGitHubMcp(config.serverUrl)) {
+            val fresh = oauthCoordinator.ensureFreshToken(config) ?: return
+            if (!hasSameConnectionParameters(session.connectedConfig, fresh)) {
+                addClient(fresh)
+                return
+            }
         }
 
         var reconnectConfig: McpServerConfig? = null
